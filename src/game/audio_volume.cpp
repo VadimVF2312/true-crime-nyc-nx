@@ -34,7 +34,7 @@
 namespace {
 constexpr double kSilentButPlaying = 1.0e-6;
 constexpr uint32_t kMusicBin = 1;
-constexpr uint32_t kVolumeTable = TCNYC_PAL_EU ? 0x337D00u : TCNYC_PAL ? 0x337E00u : 0x337640u;
+constexpr uint32_t kVolumeTable = TCNYC_PAL_DE ? 0x337880u : TCNYC_PAL_EU ? 0x337D00u : TCNYC_PAL ? 0x337E00u : 0x337640u;
 thread_local int t_stream_start = 0;  // inside 0x25DA90 on this thread
 
 // The launcher's forced mix writes the game's volume table directly. The
@@ -81,7 +81,7 @@ int64_t RefillClock() {
 bool TraceAudioRefillCall(X86Func* fn, X86Context& ctx, uint8_t* base) {
     // Return addresses inside the title's streamed-audio refill loop.
     const uint32_t caller = kernel::R32(ctx.esp);
-    constexpr uint32_t pal_offset = TCNYC_PAL_EU ? 0x5D0u : TCNYC_PAL ? 0x6A0u : 0u;
+    constexpr uint32_t pal_offset = TCNYC_PAL_DE ? 0x80u : TCNYC_PAL_EU ? 0x5D0u : TCNYC_PAL ? 0x6A0u : 0u;
     const char* step;
     switch (caller - pal_offset) {
         case 0x2499AA: step = "poll observed free slot / check decoder"; break;
@@ -148,7 +148,9 @@ X86_FUNC(sub_0025DE90) {
 #endif
     // The Music Player previews a selection, restarts a song, or starts radio playback here.
     // Other callers start scripted music and can use the same song IDs.
-    const bool music_player = TCNYC_PAL
+    const bool music_player = TCNYC_PAL_DE
+        ? caller == 0x79BA1 || caller == 0x79C0A || caller == 0x7AD84 || caller == 0x7B036
+        : TCNYC_PAL
         ? caller == 0x79AF1 || caller == 0x79B5A || caller == 0x7ACD4 || caller == 0x7AF86
         : caller == 0x799D1 || caller == 0x79A3A || caller == 0x7ABB4 || caller == 0x7AE66;
     const uint32_t previous = game::t_radio_track;
@@ -180,7 +182,7 @@ X86_FUNC(sub_002291F0) {
 #if TCNYC_DEV_TOOLS
     // Only the playback volume update for music streams, after the game's
     // volume and ducking are combined. Leave the saved table and startup check alone.
-    constexpr uint32_t kStreamVolumeUpdate = TCNYC_PAL_EU ? 0x0024AC59u : TCNYC_PAL ? 0x24AD29u : 0x24A689u;
+    constexpr uint32_t kStreamVolumeUpdate = TCNYC_PAL_DE ? 0x0024A709u : TCNYC_PAL_EU ? 0x0024AC59u : TCNYC_PAL ? 0x24AD29u : 0x24A689u;
     if (bin == kMusicBin && caller == kStreamVolumeUpdate) {
         static const bool trace = [] {
             const char* flag = DevEnv("TCNYC_TEST_AUDIO_TRACE");
@@ -212,7 +214,7 @@ X86_EXTERN_FUNC(__imp__sub_00229120);
 X86_EXTERN_FUNC(__imp__sub_00250580);
 X86_FUNC(sub_00250580) {
     constexpr uint32_t kUpdate = 0;  // event 0 in both XBE jump tables
-    constexpr uint32_t kAudioManager = TCNYC_PAL_EU ? 0x0041F0C0u : TCNYC_PAL ? 0x41F1C0u : 0x41E8F0u;
+    constexpr uint32_t kAudioManager = TCNYC_PAL_DE ? 0x0041EC40u : TCNYC_PAL_EU ? 0x0041F0C0u : TCNYC_PAL ? 0x41F1C0u : 0x41E8F0u;
     const uint32_t fade = ctx.ecx;
     if (X86_MEM32(ctx.esp + 4) != kUpdate) {
         __imp__sub_00250580(ctx, base);
@@ -237,7 +239,7 @@ X86_FUNC(sub_00250580) {
 
     X86_PUSH32(X86_MEM32(fade + 0x3C));
     X86_PUSH32(kMusicBin);
-    X86_PUSH32(TCNYC_PAL_EU ? 0x00250CCEu : TCNYC_PAL ? 0x250D6Eu : 0x25069Eu);  // return address after the guest setter call
+    X86_PUSH32(TCNYC_PAL_DE ? 0x002507DEu : TCNYC_PAL_EU ? 0x00250CCEu : TCNYC_PAL ? 0x250D6Eu : 0x25069Eu);  // return address after the guest setter call
     ctx.ecx = kAudioManager;
     __imp__sub_00229120(ctx, base);
     ApplyForcedVolumes(false);  // leave the fade's music level alone

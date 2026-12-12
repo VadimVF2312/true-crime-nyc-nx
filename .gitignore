@@ -15,6 +15,7 @@
 /assets/
 /assets-pal/
 /assets-pal-eu/
+/assets-pal-de/
 /build-*.log
 
 # runtime files
@@ -22,10 +23,13 @@ settings.toml
 launcher.toml
 launcher-pal.toml
 launcher-pal-eu.toml
+launcher-pal-de.toml
 settings-pal.toml
 settings-pal-eu.toml
+settings-pal-de.toml
 /hdd-pal/
 /hdd-pal-eu/
+/hdd-pal-de/
 /logs/
 /hdd/
 /CrashDumps/

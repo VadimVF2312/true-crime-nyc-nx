@@ -330,6 +330,13 @@ X86_FUNC(sub_00014170) {
 // model records by re-adding them with weight 0. That overwrites the zone
 // profile's civilian weights, so the availability mask no longer matches the
 // civilian traffic refs and only police can spawn (the "Copland" state).
+// Prevent PAL-DE macro chaining (0x7DBD0 -> 0x7DD80 -> 0x7DF30).
+#if TCNYC_PAL_DE
+#pragma push_macro("sub_0007DD80")
+#pragma push_macro("__imp__sub_0007DD80")
+#undef sub_0007DD80
+#undef __imp__sub_0007DD80
+#endif
 X86_FUNC(sub_0007DBD0) {
     const uint32_t caller = X86_MEM32(ctx.esp);
     const uint32_t index = X86_MEM32(ctx.esp + 4);

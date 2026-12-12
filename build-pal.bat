@@ -19,6 +19,16 @@ if /i "%~1"=="eu-dev" (
     set "PAL_ASSETS=assets-pal-eu"
     set "GAME_EXE=TrueCrimeNYCPALEU.exe"
 )
+if /i "%~1"=="de" (
+    set "PRESET=pal-de"
+    set "PAL_ASSETS=assets-pal-de"
+    set "GAME_EXE=TrueCrimeNYCPALDE.exe"
+)
+if /i "%~1"=="de-dev" (
+    set "PRESET=pal-de-dev"
+    set "PAL_ASSETS=assets-pal-de"
+    set "GAME_EXE=TrueCrimeNYCPALDE.exe"
+)
 set "OUT=%CD%\out\build\%PRESET%"
 
 if not exist "%PAL_ASSETS%\default.xbe" (

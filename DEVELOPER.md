@@ -174,19 +174,22 @@ gameplay and cutscenes. Record and replay with the same region.
 growth, for bisecting streaming problems.
 
 The second European disc uses the `pal-eu` profile. Extract its unmodified
-`default.xbe` into `assets-pal-eu/`, then run `build-pal.bat eu`. The Linux
-profile uses `-DTCNYC_PAL_EU=ON` and the Windows-generated `generated/game-pal-eu`.
-Both PAL profiles use the same PAL timing and gameplay code with image-specific
-addresses. PAL EU uses its own `settings-pal-eu.toml` and `hdd-pal-eu/`.
+`default.xbe` into `assets-pal-eu/`, then run `build-pal.bat eu`. The German
+disc uses the `pal-de` profile (`assets-pal-de/default.xbe`, `build-pal.bat de`,
+`-DTCNYC_PAL_DE=ON`, `generated/game-pal-de`, `settings-pal-de.toml`, and
+`hdd-pal-de/`). The Linux `pal-eu` profile uses `-DTCNYC_PAL_EU=ON` and the
+Windows-generated `generated/game-pal-eu`. All PAL profiles use the same PAL
+timing and gameplay code with image-specific addresses. PAL EU uses its own
+`settings-pal-eu.toml` and `hdd-pal-eu/`.
 
-The launcher detects either PAL disc from an ISO, a folder, or local `assets/`
+The launcher detects any supported PAL disc from an ISO, a folder, or local `assets/`
 and `assets-pal*/` folders. The supported XBE SHA-1s live in
-`sdk/runtime/app/game_source.h`, so an NTSC build can identify both PAL discs
+`sdk/runtime/app/game_source.h`, so an NTSC build can identify all three PAL discs
 even when the PAL images are not present at configure time. A PAL build only
 starts its own profile. `build-pal.bat` still needs the matching XBE to compile
 that profile.
 
-For the Windows release, `release.bat` builds all three profiles. The package
+For the Windows release, `release.bat` builds all four profiles. The package
 includes their host executables and shared compiler tools. Windows players
 compile the game code for each disc build on first use.
 
@@ -203,8 +206,8 @@ cmake --build --preset release --target recompile_TrueCrimeNYC
 On Linux, configure `platform/linux` with SDL3, Vulkan and shaderc available. Pass
 `-DTCNYC_PAL=ON` for the PAL build. Configure compares the recorded input and output
 hashes with the files on disk and reports which region needs regeneration.
-Pass the NTSC, output, Fr/Es/It PAL, and second PAL directories to
-`scripts/package-linux.sh <ntsc-build> <output> <pal-build> <pal-eu-build>`.
+Pass the NTSC, output, Fr/Es/It PAL, second PAL, and German PAL directories to
+`scripts/package-linux.sh <ntsc-build> <output> <pal-build> <pal-eu-build> <pal-de-build>`.
 
 With `BUILD_TESTING` enabled, build the tests and run
 `ctest --test-dir <build-directory> --output-on-failure`. The settings and release

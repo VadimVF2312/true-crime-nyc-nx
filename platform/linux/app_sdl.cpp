@@ -249,6 +249,7 @@ Settings Snapshot() {
     s.remove_cutscene_bars = g.remove_cutscene_bars;
     s.fmv_keep_aspect = g.fmv_keep_aspect;
     s.ultrawide_hud_edges = g.ultrawide_hud_edges;
+    s.hud_43_aspect = g.hud_43_aspect;
     s.language = g.language;
     s.audio_mode = g.audio_mode;
     s.force_stereo_output = g.force_stereo_output;

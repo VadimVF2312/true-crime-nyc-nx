@@ -57,7 +57,9 @@ constexpr const char *kVersion = TCNYC_VERSION;
 #else
 constexpr const char *kVersion = "unknown";
 #endif
-#if defined(TCNYC_PAL_EU)
+#if defined(TCNYC_PAL_DE)
+constexpr const char *kRegion = "PAL-DE";
+#elif defined(TCNYC_PAL_EU)
 constexpr const char *kRegion = "PAL-EU";
 #elif defined(TCNYC_PAL)
 constexpr const char *kRegion = "PAL";

@@ -68,6 +68,7 @@ bool WritePreparedMarker() {
 
 const char* SettingsFile() {
     if (!RecompLauncherDataDir().empty()) return "settings.toml";
+    if (settings_region == GameRegion::PalDe) return "settings-pal-de.toml";
     if (settings_region == GameRegion::PalEu) return "settings-pal-eu.toml";
     if (settings_region == GameRegion::Pal) return "settings-pal.toml";
     return kGame.settings;
@@ -78,7 +79,9 @@ void SelectGameSettings(GameRegion region) {
 }
 
 std::string HddName() {
-#if TCNYC_PAL_EU
+#if TCNYC_PAL_DE
+    std::string name = "hdd-pal-de";
+#elif TCNYC_PAL_EU
     std::string name = "hdd-pal-eu";
 #elif defined(TCNYC_PAL)
     std::string name = "hdd-pal";
@@ -94,7 +97,9 @@ namespace {
 
 namespace fs = std::filesystem;
 
-#ifdef TCNYC_PAL_EU
+#ifdef TCNYC_PAL_DE
+constexpr char kPalAssets[] = "assets-pal-de";
+#elif defined(TCNYC_PAL_EU)
 constexpr char kPalAssets[] = "assets-pal-eu";
 #else
 constexpr char kPalAssets[] = "assets-pal";
@@ -193,6 +198,8 @@ GameSource DetectGameSource(const fs::path& location, bool prefer_pal) {
 #ifndef TCNYC_PAL
         auto eu_candidates = Candidates(FindAssets("assets-pal-eu"));
         candidates.insert(candidates.end(), eu_candidates.begin(), eu_candidates.end());
+        auto de_candidates = Candidates(FindAssets("assets-pal-de"));
+        candidates.insert(candidates.end(), de_candidates.begin(), de_candidates.end());
 #endif
     }
     GameSource first;

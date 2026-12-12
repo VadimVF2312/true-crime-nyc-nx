@@ -161,7 +161,11 @@ void DrawUi(double fps) {
 const app::GameInfo app::kGame = {
     .title = L"NYC REEDux",                // window and splash
     .short_title = L"NYC REEDux",          // message boxes
-#if TCNYC_PAL_EU
+#if TCNYC_PAL_DE
+    .name = L"TrueCrimeNYCPALDE",
+    .log = "tcnyc-pal-de",
+    .settings = "settings-pal-de.toml",
+#elif TCNYC_PAL_EU
     .name = L"TrueCrimeNYCPALEU",
     .log = "tcnyc-pal-eu",
     .settings = "settings-pal-eu.toml",
@@ -177,7 +181,9 @@ const app::GameInfo app::kGame = {
     .splash = L"splash",                   // optional splash.png or splash.bmp beside the exe
     .missing = L"Put the game in the assets folder: its disc image (.iso), or "
                L"default.xbe with its folders beside it.",
-#if TCNYC_PAL_EU
+#if TCNYC_PAL_DE
+    .images = {{"default.xbe", "TrueCrimeNYCPALDE"}},
+#elif TCNYC_PAL_EU
     .images = {{"default.xbe", "TrueCrimeNYCPALEU"}},
 #elif TCNYC_PAL
     .images = {{"default.xbe", "TrueCrimeNYCPAL"}},

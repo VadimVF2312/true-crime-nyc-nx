@@ -1481,13 +1481,18 @@ private:
     bool scene_dof_ = false;
     bool remove_cutscene_bars_ = false;  // app::Settings::remove_cutscene_bars for this frame
     bool ultrawide_hud_edges_ = false;   // app::Settings::ultrawide_hud_edges for this frame
+    bool hud_43_aspect_ = false;         // app::Settings::hud_43_aspect for this frame
     uint64_t world_frame_ = ~0ull;       // frames_ + 1 when full-viewport 3D gameplay geometry drew to the main target
     mutable uint64_t menu_frame_ = ~0ull; // frames_ + 1 when a menu backdrop or vertical overlay drew
     mutable uint64_t letterbox_frame_ = ~0ull; // frames_ + 1 when a non-gameplay cutscene/title letterbox bar drew
     mutable uint64_t hint_frame_ = ~0ull; // frames_ + 1 when a top-left tutorial/hint box drew
     mutable float hint_x0_ = 0, hint_y0_ = 0, hint_x1_ = 0, hint_y1_ = 0;
-    mutable uint64_t stencil_shift_frame_ = ~0ull; // frames_ + 1 when a 2D stencil mask (e.g. minimap circle) wrote stencil
+    mutable uint64_t stencil_shift_frame_ = ~0ull; // frames_ + 1 when a 2D stencil mask wrote stencil
     mutable float stencil_shift_x_ = 0.0f;
+    mutable uint64_t zmask_shift_frame_ = ~0ull;   // frames_ + 1 when a 2D depth mask (minimap circle) wrote depth
+    mutable float zmask_shift_x_ = 0.0f;
+    mutable uint64_t text_run_frame_ = ~0ull;      // frames_ + 1 when a centered text-line draw ran
+    mutable float text_run_x0_ = 0, text_run_y0_ = 0, text_run_x1_ = 0, text_run_y1_ = 0;
     // Host-side light-space wall depth map for interior projective shadows (parity with d3d12.cpp).
     static constexpr uint32_t kIntShadowSize = 512;
     AoImage int_sh_depth_{};
@@ -5036,6 +5041,7 @@ void VulkanBackend::ResetFrame() {
     scene_dof_ = settings.dof;
     remove_cutscene_bars_ = settings.remove_cutscene_bars;
     ultrawide_hud_edges_ = settings.ultrawide_hud_edges;
+    hud_43_aspect_ = settings.hud_43_aspect;
     scene_depth_.clear();
     // the last frame's GPU work is done (present waited on the fence): pack images and late-lock
     // buffers released earlier can go now
@@ -9257,11 +9263,15 @@ void RegionClip(const Assembled& a, const std::array<TexInfo, 4>& info, const st
 float VulkanBackend::UiSqueeze(const State& s, const Assembled& a, const std::array<TexInfo, 4>& info,
                                const std::array<Tex*, 4>& tex, const Target* rt, float* shift_x) const {
     if (shift_x) *shift_x = 0.0f;
-    constexpr float kUiAspect = 16.0f / 9.0f;
+    constexpr float kWideAspect = 16.0f / 9.0f;
+    // The Xbox HUD's circular elements (minimap ~123x130, compass N 16x17) are authored ~6% taller than
+    // wide in 640x480 guest pixels (NTSC 16:17 / 640x448 PAR), so 17/12 (~1.4167) yields a true 1:1 circle.
+    constexpr float kCircleHudAspect = 17.0f / 12.0f;
+    const float ui_aspect = hud_43_aspect_ ? kCircleHudAspect : kWideAspect;
     if (!rt || rt->gw != width_ || rt->gh != height_) return 1.0f;
     if (rt->cpu && rt->scene_frame != frames_ + 1) return 1.0f;  // over a CPU picture: the frame is 16:9
-    if (aspect_ <= kUiAspect + 1e-3f) return 1.0f;
-    const float squeeze = kUiAspect / aspect_;
+    if (aspect_ <= ui_aspect + 1e-3f) return 1.0f;
+    const float squeeze = ui_aspect / aspect_;
     if (!a.pretransformed) {
         // A 3D draw into a sub-rectangle of the main target is a menu preview, not the full-screen
         // world; it has to follow the centred UI.
@@ -9295,12 +9305,21 @@ float VulkanBackend::UiSqueeze(const State& s, const Assembled& a, const std::ar
         }
     }
     const uint64_t cur = frames_ + 1;
-    // Stencil-clipped 2D draws (e.g. minimap road lines whose unclipped vertices extend outside the
-    // circular stencil mask) must inherit the exact squeeze and shift of the mask that clips them.
+    // Stencil- and depth-clipped 2D draws (the minimap writes its circular disc with ZEnable + ZWrite +
+    // ZFunc=ALWAYS and clips road line segments against it with ZFunc=LESSEQUAL) must inherit the exact
+    // squeeze and shift of the mask that clips them, even when unclipped road vertices extend outside the circle.
     const bool stencil_on = s.rs[kRsStencilEnable] != 0;
     const uint32_t stencil_func = stencil_on ? SimpleState(s, kMStencilFunc) : 0x207u;
     if (stencil_on && stencil_func != 0x207u && stencil_shift_frame_ == cur) {
         if (shift_x) *shift_x = stencil_shift_x_;
+        return squeeze;
+    }
+    const bool z_on = s.rs[kRsZEnable] != 0;
+    const uint32_t z_func = z_on ? SimpleState(s, kMZFunc) : 0x207u;
+    const bool z_write = z_on && SimpleState(s, kMZWriteEnable) != 0;
+    const bool untextured = !tex[0];
+    if (untextured && z_on && z_func != 0x207u && zmask_shift_frame_ == cur) {
+        if (shift_x) *shift_x = zmask_shift_x_;
         return squeeze;
     }
     if (s.scissor_count && s.scissors[2] > s.scissors[0] && s.scissors[3] > s.scissors[1]) {
@@ -9324,7 +9343,11 @@ float VulkanBackend::UiSqueeze(const State& s, const Assembled& a, const std::ar
             menu_frame_ = cur;
         const bool in_menu = menu_frame_ == cur || (cur > 0 && menu_frame_ == cur - 1) ||
                              letterbox_frame_ == cur;
-        if (shift_x && ultrawide_hud_edges_ && world_frame_ == cur && !in_menu) {
+        const bool edge_anchor = ultrawide_hud_edges_ || hud_43_aspect_;
+        const float box_aspect = ultrawide_hud_edges_ ? aspect_ : std::min(aspect_, kWideAspect);
+        const float edge_shift = std::max(0.0f, box_aspect / aspect_ - squeeze);
+        if (shift_x && edge_anchor && edge_shift > 1e-4f && world_frame_ == cur && !in_menu &&
+            g_hud_menu_active.load(std::memory_order_relaxed)) {
             const bool bottom_glyph = (hi - lo) < 24.0f && (y_hi - y_lo) < 34.0f && y_lo > float(height_) * 0.80f &&
                                       lo >= float(width_) * 0.28f && hi <= float(width_) * 0.72f;
             const bool top_band = y_hi <= float(height_) * 0.25f;
@@ -9350,22 +9373,51 @@ float VulkanBackend::UiSqueeze(const State& s, const Assembled& a, const std::ar
                                  y_lo >= hint_y0_ - 4.0f && y_hi <= hint_y1_ + 4.0f;
             // Keep free-floating top-band text (sliding car radio track popups, banners) from splitting at the left cutoff.
             const bool top_text_glyph = !in_hint && top_band && (hi - lo) < 36.0f && (y_hi - y_lo) < 44.0f;
-            if (!bottom_glyph) {
+            // Long centered strings (e.g. German objectives/subtitles) can be split across multiple draws
+            // (per-glyph, per-batch, or font atlas page switches such as 'Ü' -> 'HREN'). Keep any textured
+            // text-line draw that continues an active centered run on the same baseline centered instead of
+            // letting its right tail snap into the right-edge HUD band.
+            const bool text_line = !untextured && (y_hi - y_lo) > 1.0f && (y_hi - y_lo) < 48.0f;
+            const bool continues_centered_text =
+                text_line && !in_hint && text_run_frame_ == cur &&
+                y_lo < text_run_y1_ && y_hi > text_run_y0_ &&
+                y_lo >= text_run_y0_ - 10.0f && y_hi <= text_run_y1_ + 10.0f &&
+                lo >= text_run_x0_ - 8.0f && lo <= text_run_x1_ + 44.0f;
+            if (!bottom_glyph && !continues_centered_text) {
                 if (in_hint || (!top_text_glyph && top_band && hi <= float(width_) * 0.26f) ||
                     (bot_band && hi <= float(width_) * 0.42f))
-                    *shift_x = -(1.0f - squeeze);
+                    *shift_x = -edge_shift;
                 else if ((y_hi <= float(height_) * 0.45f && lo >= float(width_) * 0.72f) ||
                          (bot_band && lo >= float(width_) * 0.64f))
-                    *shift_x = 1.0f - squeeze;
+                    *shift_x = edge_shift;
+            }
+            if (text_line && *shift_x == 0.0f) {
+                if (continues_centered_text) {
+                    text_run_x0_ = std::min(text_run_x0_, lo);
+                    text_run_x1_ = std::max(text_run_x1_, hi);
+                    text_run_y0_ = std::min(text_run_y0_, y_lo);
+                    text_run_y1_ = std::max(text_run_y1_, y_hi);
+                } else {
+                    text_run_frame_ = cur;
+                    text_run_x0_ = lo;
+                    text_run_x1_ = hi;
+                    text_run_y0_ = y_lo;
+                    text_run_y1_ = y_hi;
+                }
             }
         }
         if (stencil_on && stencil_func == 0x207u) {
             stencil_shift_frame_ = cur;
             stencil_shift_x_ = shift_x ? *shift_x : 0.0f;
         }
+        if (untextured && z_write && z_func == 0x207u) {
+            zmask_shift_frame_ = cur;
+            zmask_shift_x_ = shift_x ? *shift_x : 0.0f;
+        }
         return squeeze;
     }
     if (stencil_on && stencil_func == 0x207u) stencil_shift_frame_ = ~0ull;
+    if (untextured && z_write && z_func == 0x207u) zmask_shift_frame_ = ~0ull;
     const bool picture = tex[0] && !(info[0].flags & kTexTarget);
     return picture ? squeeze : 1.0f;
 }
@@ -9696,7 +9748,7 @@ void VulkanBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t
     // Cutscene bars: the title draws the 3D scene full frame and covers a cinematic crop with two flat quads.
     // Skipping them shows the whole picture (the option is off by default). Also mark menu_frame_ so the
     // title/main menu and cutscene overlays never split under ultrawide_hud_edges.
-    if (remove_cutscene_bars_ || ultrawide_hud_edges_) {
+    if (remove_cutscene_bars_ || ultrawide_hud_edges_ || hud_43_aspect_) {
         const Target* bar_rt = NewestTarget(s.rt, false);
         if (bar_rt && bar_rt->gw == width_ && bar_rt->gh == height_ && LetterboxBar(a, width_, height_)) {
             if (!g_gameplay_camera.load(std::memory_order_relaxed)) letterbox_frame_ = frames_ + 1;

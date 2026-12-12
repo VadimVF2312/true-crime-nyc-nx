@@ -40,7 +40,7 @@ Windows-only **Force stereo output** option is not shown.
 The package also contains:
 
 - `TrueCrimeNYC`: the launcher and NTSC executable.
-- `regions/TrueCrimeNYCPAL` and `regions/TrueCrimeNYCPALEU`: the two PAL game executables. Always start
+- `regions/TrueCrimeNYCPAL`, `regions/TrueCrimeNYCPALEU`, and `regions/TrueCrimeNYCPALDE`: the three PAL game executables. Always start
   `TrueCrimeNYC`; it starts the one that matches your disc.
 - `lib/libshaderc.so.1`: the bundled shader compiler, loaded from beside the
   executable.
@@ -89,7 +89,7 @@ wrong, for example an Xbox pad used through Steam Input on a Deck, set `prompt_s
 
 - Logs: `logs/` beside the executable.
 - Crash dumps: `CrashDumps/` beside the executable.
-- Game data and saves: `hdd/` (`hdd-pal/`, `hdd-pal-eu/` for PAL) beside the executable.
+- Game data and saves: `hdd/` (`hdd-pal/`, `hdd-pal-eu/`, `hdd-pal-de/` for PAL) beside the executable.
 - Custom music: `music/` beside the executable.
 - Texture packs: `textures/replacement/` beside the executable.
 - Texture dumps: `textures/dumps/` beside the executable.

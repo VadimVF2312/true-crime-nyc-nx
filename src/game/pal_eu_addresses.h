@@ -692,3 +692,7 @@ constexpr uint32_t TC_ADDR(uint32_t usa) {
 #define __imp__sub_00241DD0 __imp__sub_002423B0
 #define sub_002BC8B0 sub_002BCF50
 #define __imp__sub_002BC8B0 __imp__sub_002BCF50
+#define sub_0022C1D0 sub_0022C730
+#define __imp__sub_0022C1D0 __imp__sub_0022C730
+#define sub_00244A90 sub_00245070
+#define __imp__sub_00244A90 __imp__sub_00245070

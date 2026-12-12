@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 
+#include "core/dev_env.h"
 #include "kernel/kernel.h"
 #include "xdk/hle.h"
 
@@ -44,9 +46,24 @@
 namespace {
 
 thread_local uint32_t g_refl_nesting = 0;
+thread_local bool g_in_road_reflection = false;
+thread_local bool g_has_road_refl_plane = false;
+thread_local float g_road_refl_plane[4] = {};
+thread_local uint32_t g_oblique_cam = 0;
+thread_local float g_oblique_refl_det = 0.0f;
+thread_local float g_saved_proj_col2[4] = {};
 thread_local uint32_t g_last_rt_data = 0;
 thread_local uint32_t g_refl_rt_data = 0;
 thread_local uint32_t g_refl_ds_struct = 0;
+
+void RestoreObliqueProjection(uint8_t *base) {
+    if (!g_oblique_cam) return;
+    const uint32_t proj = g_oblique_cam + 0x340u;
+    for (int r = 0; r < 4; ++r) {
+        X86_MEMF32(proj + static_cast<uint32_t>(r * 16 + 8)) = g_saved_proj_col2[r];
+    }
+    g_oblique_cam = 0;
+}
 
 bool IsVerticalReceiver(const X86Context &ctx, uint8_t *base, uint32_t receiver) {
     uint32_t node = receiver;
@@ -114,6 +131,27 @@ X86_FUNC(sub_0005E4C0) {
     // Z-testing, relying on 0x244080 to detach the depth buffer. Suspend depth
     // re-attachment here so the 2D blur quad is never clipped by the 3D scene's
     // stale reflection depth buffer.
+    //
+    // For outdoor road reflections (0x144250), arg 4 ([esp+16], 0..1) scales the
+    // reflection target via D3DRS_BLENDFACTOR before blurring. On dry Xbox roads
+    // it sits around 0.25 (before the 0.45 composite tint and road alpha mask),
+    // leaving Times Square / streetlight reflections barely visible compared to
+    // PS2. Raising the floor to 1.0 (tunable with TCNYC_ROAD_REFLECTION=0..1)
+    // restores the glossy PS2-style road sheen without touching rain or mirrors.
+    if (g_in_road_reflection) {
+        static const float min_road_refl = [] {
+            const char *env = DevEnv("TCNYC_ROAD_REFLECTION");
+            if (!env || !env[0]) return 1.0f;
+            char *end = nullptr;
+            const float v = std::strtof(env, &end);
+            if (end == env || !(v >= 0.0f)) return 1.0f;
+            return v > 1.0f ? 1.0f : v;
+        }();
+        const float cur = X86_MEMF32(ctx.esp + 16);
+        if (min_road_refl > 0.0f && cur < min_road_refl) {
+            X86_MEMF32(ctx.esp + 16) = min_road_refl;
+        }
+    }
     const uint32_t saved_nesting = g_refl_nesting;
     g_refl_nesting = 0;
     __imp__sub_0005E4C0(ctx, base);
@@ -164,6 +202,98 @@ X86_FUNC(sub_000606F0) {
     }
 }
 
+// Oblique near-plane clipping for outdoor road reflections (0x144250):
+// The Xbox road reflection mirrors the camera vertically across the road plane
+// without an oblique near-plane clip. Because city buildings and sidewalks are
+// drawn double-sided (cull=NONE) with black interior/underside vertex colors,
+// backing the camera near a building or overhang puts the reflected camera
+// behind solid geometry below the road plane, turning the entire reflection
+// target pitch black. Capturing the reflection plane from 0x22C1D0 and applying
+// a reversed-Z oblique near-plane to the camera's projection matrix during the
+// reflected 0x244A90 camera setup clips all geometry below the road plane while
+// preserving exact reversed-Z depth ordering above it.
+X86_EXTERN_FUNC(__imp__sub_0022C1D0);
+X86_FUNC(sub_0022C1D0) {
+    if (g_in_road_reflection) {
+        const uint32_t plane_ptr = X86_MEM32(ctx.esp + 8);
+        if (plane_ptr) {
+            g_road_refl_plane[0] = X86_MEMF32(plane_ptr + 0);
+            g_road_refl_plane[1] = X86_MEMF32(plane_ptr + 4);
+            g_road_refl_plane[2] = X86_MEMF32(plane_ptr + 8);
+            g_road_refl_plane[3] = X86_MEMF32(plane_ptr + 12);
+            g_has_road_refl_plane = true;
+        }
+    }
+    __imp__sub_0022C1D0(ctx, base);
+}
+
+X86_EXTERN_FUNC(__imp__sub_00244A90);
+X86_FUNC(sub_00244A90) {
+    static const bool oblique_clip_enabled = [] {
+        const char *env = DevEnv("TCNYC_ROAD_REFLECTION_CLIP");
+        return !(env && env[0] == '0' && env[1] == '\0');
+    }();
+    if (oblique_clip_enabled && g_in_road_reflection && g_has_road_refl_plane) {
+        const uint32_t cam = ctx.ecx;
+        const uint32_t cam_world = X86_MEM32(ctx.esp + 4);
+        if (cam && cam_world) {
+            float c[4][4];
+            for (int r = 0; r < 4; ++r) {
+                for (int col = 0; col < 4; ++col) {
+                    c[r][col] = X86_MEMF32(cam_world + static_cast<uint32_t>(r * 16 + col * 4));
+                }
+            }
+            const float det3 =
+                c[0][0] * (c[1][1] * c[2][2] - c[1][2] * c[2][1]) -
+                c[0][1] * (c[1][0] * c[2][2] - c[1][2] * c[2][0]) +
+                c[0][2] * (c[1][0] * c[2][1] - c[1][1] * c[2][0]);
+            if (!g_oblique_cam) {
+                // First sub_00244A90 call in sub_00144250 sets the reflected camera.
+                // Transform world plane into view space via P_view = C_refl * P_world
+                // (row-vector convention: X_world = X_view * C).
+                float pv[4];
+                for (int r = 0; r < 4; ++r) {
+                    pv[r] = c[r][0] * g_road_refl_plane[0] +
+                            c[r][1] * g_road_refl_plane[1] +
+                            c[r][2] * g_road_refl_plane[2] +
+                            c[r][3] * g_road_refl_plane[3];
+                }
+                if (std::fabs(pv[3]) >= 0.05f) {
+                    // Orient so the reflected camera origin (0,0,0,1) is on the clipped (< 0) side.
+                    if (pv[3] > 0.0f) {
+                        for (float &v : pv) v = -v;
+                    }
+                    const uint32_t proj = cam + 0x340u;
+                    const float sx = std::fabs(X86_MEMF32(proj + 0));
+                    const float sy = std::fabs(X86_MEMF32(proj + 20));
+                    float col3[4];
+                    for (int r = 0; r < 4; ++r) {
+                        col3[r] = X86_MEMF32(proj + static_cast<uint32_t>(r * 16 + 12));
+                    }
+                    if (sx > 1e-4f && sy > 1e-4f && std::fabs(col3[2]) > 1e-4f) {
+                        for (int r = 0; r < 4; ++r) {
+                            g_saved_proj_col2[r] = X86_MEMF32(proj + static_cast<uint32_t>(r * 16 + 8));
+                        }
+                        g_oblique_cam = cam;
+                        g_oblique_refl_det = det3;
+                        const float max_dot =
+                            std::fabs(pv[0]) / sx + std::fabs(pv[1]) / sy + pv[2] / col3[2];
+                        const float k = max_dot > 1e-4f ? (0.999f / max_dot) : 1.0f;
+                        for (int r = 0; r < 4; ++r) {
+                            X86_MEMF32(proj + static_cast<uint32_t>(r * 16 + 8)) = col3[r] - k * pv[r];
+                        }
+                    }
+                }
+            } else if (cam == g_oblique_cam && det3 * g_oblique_refl_det < 0.0f) {
+                // Restoring the normal camera (opposite handedness from the reflected camera):
+                // restore the original projection matrix before sub_00244A90 rebuilds view_proj.
+                RestoreObliqueProjection(base);
+            }
+        }
+    }
+    __imp__sub_00244A90(ctx, base);
+}
+
 namespace tcnyc {
 void ReflectionDepthEnter(uint32_t &prev_rt, uint32_t &prev_ds) {
     prev_rt = g_refl_rt_data;
@@ -171,9 +301,15 @@ void ReflectionDepthEnter(uint32_t &prev_rt, uint32_t &prev_ds) {
     g_refl_rt_data = 0;
     g_refl_ds_struct = 0;
     ++g_refl_nesting;
+    g_in_road_reflection = true;
+    g_has_road_refl_plane = false;
+    g_oblique_cam = 0;
 }
 
-void ReflectionDepthLeave(uint32_t prev_rt, uint32_t prev_ds) {
+void ReflectionDepthLeave(uint32_t prev_rt, uint32_t prev_ds, uint8_t *base) {
+    RestoreObliqueProjection(base);
+    g_has_road_refl_plane = false;
+    g_in_road_reflection = false;
     --g_refl_nesting;
     g_refl_rt_data = prev_rt;
     g_refl_ds_struct = prev_ds;

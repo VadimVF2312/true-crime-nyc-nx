@@ -29,6 +29,7 @@ struct Settings {
     bool remove_cutscene_bars = false;  // show the full 3D picture behind the title's cutscene letterbox bars
     bool fmv_keep_aspect = false;       // pillarbox 4:3 FMV movies instead of stretching them across wide frames
     bool ultrawide_hud_edges = false;   // anchor left/right gameplay HUD elements to the edges on ultrawide displays
+    bool hud_43_aspect = true;          // keep 2D HUD and menus unstretched (circular radar) on wide displays
     uint32_t language = 1;           // the console language for text and subtitles (Fr/Es/It disc only): 1 English, 4 French, 5 Spanish, 6 Italian
     uint32_t audio_mode = 1;         // output mix: 0 mono, 1 stereo, 2 Dolby Pro Logic II
     bool force_stereo_output = true; // open the device as 2 ch 48 kHz (quiet TV/soundbar workaround)

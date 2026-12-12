@@ -32,6 +32,7 @@ const char* RegionName(app::GameRegion region) {
     case app::GameRegion::Ntsc: return "US NTSC";
     case app::GameRegion::Pal: return "European PAL";
     case app::GameRegion::PalEu: return "European PAL (other)";
+    case app::GameRegion::PalDe: return "German PAL";
     default: return "unknown";
     }
 }

@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/tag/v1.0.0"><img alt="v1.0.0 release" height="20" src="https://img.shields.io/badge/release-v1.0.0-blue"></a>
+  <a href="../../releases/tag/v1.0.1"><img alt="v1.0.1 release" height="20" src="https://img.shields.io/badge/release-v1.0.1-blue"></a>
   <img alt="Windows and Linux" height="20" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-2ea44f">
   <a href="LICENSE"><img alt="MIT license" height="20" src="https://img.shields.io/badge/license-MIT-green"></a>
   <img alt="Stable" height="20" src="https://img.shields.io/badge/status-stable-brightgreen">
@@ -18,18 +18,18 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/tag/v1.0.0"><strong>Download</strong></a> ·
+  <a href="../../releases/tag/v1.0.1"><strong>Download</strong></a> ·
   <a href="README-LINUX.md">Linux / SteamOS guide</a> ·
   <a href="#building-from-source">Build from source</a> ·
   <a href="../../issues">Report an issue</a>
 </p>
 
 > [!IMPORTANT]
-> **No game assets are included.** You must provide the files from your own legally acquired copy of the Xbox game. The launcher detects the supported US NTSC and both European PAL discs (standard and French/Spanish/Italian) by checking their Xbox executable. This is an unofficial fan project, not affiliated with or endorsed by Activision or the original developers.
+> **No game assets are included.** You must provide the files from your own legally acquired copy of the Xbox game. The launcher detects the supported US NTSC and European PAL discs (standard, French/Spanish/Italian, and German) by checking their Xbox executable. This is an unofficial fan project, not affiliated with or endorsed by Activision or the original developers.
 
 ## What is this?
 
-**NYC REEDux** is an unofficial native PC port of *True Crime: New York City* (US NTSC and both European PAL discs) from the original Xbox release. The game is statically recompiled to C++ and runs directly on **Windows (Direct3D 12 and Vulkan)** and **Linux (Vulkan)** — no emulator and no Proton.
+**NYC REEDux** is an unofficial native PC port of *True Crime: New York City* (US NTSC and European PAL discs, including Fr/Es/It and German) from the original Xbox release. The game is statically recompiled to C++ and runs directly on **Windows (Direct3D 12 and Vulkan)** and **Linux (Vulkan)** — no emulator and no Proton.
 
 The port adds a modern graphics menu, widescreen support, controller and raw mouse input, texture replacement, save durability fixes, and a native Linux/SteamOS build. It was created with [Xbox XBE Recomp](https://github.com/TGP482/XboxXBE-Recomp).
 
@@ -37,7 +37,7 @@ The port adds a modern graphics menu, widescreen support, controller and raw mou
 
 | | Windows | Linux / SteamOS |
 |---|---|---|
-| **Download** | [TrueCrimeNYC.zip](../../releases/tag/v1.0.0) | [TrueCrimeNYC-linux-x86_64.tar.gz](../../releases/tag/v1.0.0) |
+| **Download** | [TrueCrimeNYC.zip](../../releases/tag/v1.0.1) | [TrueCrimeNYC-linux-x86_64.tar.gz](../../releases/tag/v1.0.1) |
 | **Install** | Extract, then put your game files in `assets/` (or install via [RecompLauncher](https://recomplauncher.com/game/true-crime-new-york-city-recomp)) | Extract, then put your game files in `assets/` (or install via [RecompLauncher](https://recomplauncher.com/game/true-crime-new-york-city-recomp)) |
 | **Run** | `TrueCrimeNYC.exe` | `./TrueCrimeNYC` |
 | **Renderer** | Direct3D 12 (default) or Vulkan (`TCNYC_RENDERER=vulkan`) | Vulkan (leave Proton **off** in Steam) |
@@ -236,13 +236,13 @@ Delete the file to return to the defaults.
 | **Game files** | Your own matching Xbox release, as an ISO or extracted files | Same |
 | **Storage** | Space for the game and its assets | Same |
 
-Browse to an ISO or enter the path to an extracted game folder. The launcher shows which region it detected. For automatic discovery, use `assets/` for an extracted US copy, `assets-pal/` for European Fr/Es/It, and `assets-pal-eu/` for the other European PAL disc. You can also put the ISOs in `assets/`. Use **Prefer PAL from local assets** to switch when both are available. The PAL builds use separate settings and saves. The Fr/Es/It build uses `settings-pal.toml` and `hdd-pal/`. The other European build uses `settings-pal-eu.toml` and `hdd-pal-eu/`. To reuse saves from a separate PAL installation, copy that installation's `hdd/` into `hdd-pal/` in the new installation.
+Browse to an ISO or enter the path to an extracted game folder. The launcher shows which region it detected. For automatic discovery, use `assets/` for an extracted US copy, `assets-pal/` for European Fr/Es/It, `assets-pal-eu/` for the other European PAL disc, and `assets-pal-de/` for the German PAL disc. You can also put the ISOs in `assets/`. Use **Prefer PAL from local assets** to switch when both are available. The PAL builds use separate settings and saves: Fr/Es/It uses `settings-pal.toml` and `hdd-pal/`, the other European build uses `settings-pal-eu.toml` and `hdd-pal-eu/`, and German uses `settings-pal-de.toml` and `hdd-pal-de/`. To reuse saves from a separate PAL installation, copy that installation's `hdd/` into the matching `hdd-pal*/` folder in the new installation.
 
-With the Fr/Es/It disc, pick French, Spanish or Italian text and subtitles under **Language** in the launcher (or set `language = "french"`, `"spanish"`, `"italian"` or `"english"` in `settings-pal.toml`). Voices are always in English. The US and other European PAL discs have English text only.
+With the Fr/Es/It disc, pick French, Spanish or Italian text and subtitles under **Language** in the launcher (or set `language = "french"`, `"spanish"`, `"italian"` or `"english"` in `settings-pal.toml`). Voices are always in English. The German PAL disc uses German text, and the US and other European PAL discs have English text only.
 
-Both European PAL versions are supported alongside the US NTSC release; if you encounter a region-specific problem, please report it with the log from `logs/`.
+All three European PAL versions are supported alongside the US NTSC release; if you encounter a region-specific problem, please report it with the log from `logs/`.
 
-Always start `TrueCrimeNYC.exe` (`./TrueCrimeNYC` on Linux), whichever disc you have. The two PAL game executables are in the `regions` folder; the launcher starts the one that matches your disc, so you never need to run them yourself.
+Always start `TrueCrimeNYC.exe` (`./TrueCrimeNYC` on Linux), whichever disc you have. The PAL game executables are in the `regions` folder; the launcher starts the one that matches your disc, so you never need to run them yourself.
 
 ## Building from source
 
@@ -278,11 +278,11 @@ sudo apt-get install build-essential cmake ninja-build pkg-config libvulkan-dev 
   wayland-protocols libdecor-0-dev libegl1-mesa-dev
 ```
 
-Ubuntu 24.04 has no `libsdl3-dev`; build SDL 3.4.16 (`release-3.4.16`) from source with `-DSDL_SHARED=OFF -DSDL_STATIC=ON` and install it first. `scripts/package-linux.sh build/linux dist build/linux-pal build/linux-pal-eu` then makes the release tarball.
+Ubuntu 24.04 has no `libsdl3-dev`; build SDL 3.4.16 (`release-3.4.16`) from source with `-DSDL_SHARED=OFF -DSDL_STATIC=ON` and install it first. `scripts/package-linux.sh build/linux dist build/linux-pal build/linux-pal-eu build/linux-pal-de` then makes the release tarball.
 
 ## Notes & troubleshooting
 
-- Back up your saves (`hdd/`, `hdd-pal/`, `hdd-pal-eu/`) before upgrading or trying major settings changes.
+- Back up your saves (`hdd/`, `hdd-pal/`, `hdd-pal-eu/`, `hdd-pal-de/`) before upgrading or trying major settings changes.
 - The first launch compiles game code; later launches reuse the shader cache.
 - If the game reports missing assets, check that `assets/default.xbe` and its data folders are present and match this build.
 - Logs are written to `logs/` beside the executable. Windows settings are in `settings.toml` beside the executable; Linux paths are in the [Linux guide](README-LINUX.md#paths).

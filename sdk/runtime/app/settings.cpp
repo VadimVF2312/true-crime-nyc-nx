@@ -78,6 +78,7 @@ Settings Snapshot() {
     s.remove_cutscene_bars = g.remove_cutscene_bars;
     s.fmv_keep_aspect = g.fmv_keep_aspect;
     s.ultrawide_hud_edges = g.ultrawide_hud_edges;
+    s.hud_43_aspect = g.hud_43_aspect;
     s.language = g.language;
     s.audio_mode = g.audio_mode;
     s.force_stereo_output = g.force_stereo_output;
@@ -163,6 +164,7 @@ void Load() {
     s.remove_cutscene_bars = t["remove_cutscene_bars"].value_or(s.remove_cutscene_bars);
     s.fmv_keep_aspect = t["fmv_keep_aspect"].value_or(s.fmv_keep_aspect);
     s.ultrawide_hud_edges = t["ultrawide_hud_edges"].value_or(s.ultrawide_hud_edges);
+    s.hud_43_aspect = t["hud_43_aspect"].value_or(s.hud_43_aspect);
     if (s.width > 16384 || s.height > 16384 || !s.width || !s.height) s.width = s.height = 0;
     s.render_percent = std::clamp(s.render_percent, 25u, 200u);
     if (s.aspect && (s.aspect < 500 || s.aspect > 8000)) s.aspect = 0;
@@ -275,6 +277,7 @@ toml::table Table() {
                   {"remove_cutscene_bars", s.remove_cutscene_bars},
                   {"fmv_keep_aspect", s.fmv_keep_aspect},
                   {"ultrawide_hud_edges", s.ultrawide_hud_edges},
+                  {"hud_43_aspect", s.hud_43_aspect},
                   {"language", LanguageName(s.language)},
                   {"audio_mode", int64_t(s.audio_mode)},
                   {"force_stereo_output", s.force_stereo_output},

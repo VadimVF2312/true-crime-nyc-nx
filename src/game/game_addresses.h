@@ -12,7 +12,13 @@
 #define TCNYC_PAL_EU 0
 #endif
 
-#if TCNYC_PAL_EU
+#ifndef TCNYC_PAL_DE
+#define TCNYC_PAL_DE 0
+#endif
+
+#if TCNYC_PAL_DE
+#include "pal_de_addresses.h"
+#elif TCNYC_PAL_EU
 #include "pal_eu_addresses.h"
 #elif TCNYC_PAL
 #include "pal_addresses.h"

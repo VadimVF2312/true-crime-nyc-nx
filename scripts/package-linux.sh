@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build the native Linux/SteamOS release package from native build directories.
-#   scripts/package-linux.sh [ntsc-build-dir] [output-dir] [pal-build-dir] [pal-eu-build-dir]
+#   scripts/package-linux.sh [ntsc-build-dir] [output-dir] [pal-build-dir] [pal-eu-build-dir] [pal-de-build-dir]
 set -euo pipefail
 umask 022
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -9,6 +9,7 @@ BUILD=${1:-/root/tcnyc-linux-build}
 OUT=${2:-$REPO/dist}
 PAL_BUILD=${3:-/root/tcnyc-linux-pal-build}
 PAL_EU_BUILD=${4:-/root/tcnyc-linux-pal-eu-build}
+PAL_DE_BUILD=${5:-/root/tcnyc-linux-pal-de-build}
 NAME=TrueCrimeNYC-linux-x86_64
 
 # Reproducible archive: use the commit timestamp when CI provides it, otherwise
@@ -50,12 +51,17 @@ if [ ! -f "$PAL_EU_BUILD/TrueCrimeNYC" ] ||
     echo "Native PAL EU build not found. Build with -DTCNYC_PAL_EU=ON and pass the build directory as the fourth argument." >&2
     exit 1
 fi
+if [ ! -f "$PAL_DE_BUILD/TrueCrimeNYC" ] ||
+   ! grep -qx 'TCNYC_PAL_DE:BOOL=ON' "$PAL_DE_BUILD/CMakeCache.txt"; then
+    echo "Native PAL DE build not found. Build with -DTCNYC_PAL_DE=ON and pass the build directory as the fifth argument." >&2
+    exit 1
+fi
 if ! grep -qx 'TCNYC_PAL:BOOL=ON' "$PAL_BUILD/CMakeCache.txt" ||
    ! grep -qx 'TCNYC_PAL:BOOL=OFF' "$BUILD/CMakeCache.txt"; then
     echo "Expected separate NTSC and PAL CMake build directories." >&2
     exit 1
 fi
-for build_dir in "$BUILD" "$PAL_BUILD" "$PAL_EU_BUILD"; do
+for build_dir in "$BUILD" "$PAL_BUILD" "$PAL_EU_BUILD" "$PAL_DE_BUILD"; do
     if [ -f "$build_dir/CMakeCache.txt" ] &&
        grep -Eq '^TCNYC_DEV_TOOLS:BOOL=(ON|TRUE|1|YES)$' "$build_dir/CMakeCache.txt"; then
         echo "$build_dir was configured with TCNYC_DEV_TOOLS=ON. Reconfigure with -DTCNYC_DEV_TOOLS=OFF before packaging." >&2
@@ -84,7 +90,8 @@ install -m 0755 "$BUILD/TrueCrimeNYC" "$PKG/TrueCrimeNYC"
 # The PAL game executables sit in regions/; TrueCrimeNYC starts the one that matches the disc.
 install -m 0755 "$PAL_BUILD/TrueCrimeNYC" "$PKG/regions/TrueCrimeNYCPAL"
 install -m 0755 "$PAL_EU_BUILD/TrueCrimeNYC" "$PKG/regions/TrueCrimeNYCPALEU"
-strip --strip-unneeded "$PKG/TrueCrimeNYC" "$PKG/regions/TrueCrimeNYCPAL" "$PKG/regions/TrueCrimeNYCPALEU"
+install -m 0755 "$PAL_DE_BUILD/TrueCrimeNYC" "$PKG/regions/TrueCrimeNYCPALDE"
+strip --strip-unneeded "$PKG/TrueCrimeNYC" "$PKG/regions/TrueCrimeNYCPAL" "$PKG/regions/TrueCrimeNYCPALEU" "$PKG/regions/TrueCrimeNYCPALDE"
 
 SHADERC=$(ldconfig -p 2>/dev/null | awk '/libshaderc\.so\.1 /{print $NF; exit}' || true)
 if [ -z "$SHADERC" ]; then
@@ -108,7 +115,7 @@ fi
 # Every dependency of the release binary must resolve with the bundled lib/
 # directory in the search path. glibc, libstdc++ and libgcc are intentionally
 # not bundled; they come from the target system.
-for executable in "$PKG/TrueCrimeNYC" "$PKG/regions/TrueCrimeNYCPAL" "$PKG/regions/TrueCrimeNYCPALEU"; do
+for executable in "$PKG/TrueCrimeNYC" "$PKG/regions/TrueCrimeNYCPAL" "$PKG/regions/TrueCrimeNYCPALEU" "$PKG/regions/TrueCrimeNYCPALDE"; do
     if ! LD_LIBRARY_PATH="$PKG/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
             ldd "$executable" > "$STAGE/ldd.txt" 2>&1; then
         echo "ldd failed for $executable:" >&2
@@ -135,7 +142,7 @@ cp "$REPO/sdk/third_party/fsr3_vk/LICENSE.txt" "$PKG/LICENSES/AMD-FidelityFX-SDK
 
 if [ -f "$BUILD/CMakeCache.txt" ]; then
     DLSS_SDK=$(sed -n 's/^TCNYC_DLSS_SDK:PATH=//p' "$BUILD/CMakeCache.txt")
-    for region_dir in "$PAL_BUILD" "$PAL_EU_BUILD"; do
+    for region_dir in "$PAL_BUILD" "$PAL_EU_BUILD" "$PAL_DE_BUILD"; do
         REGION_DLSS=$(sed -n 's/^TCNYC_DLSS_SDK:PATH=//p' "$region_dir/CMakeCache.txt")
         if [ "$REGION_DLSS" != "$DLSS_SDK" ]; then
             echo "TCNYC_DLSS_SDK mismatch between $BUILD ('$DLSS_SDK') and $region_dir ('$REGION_DLSS'). Rebuild all regions with matching DLSS settings." >&2
@@ -176,7 +183,7 @@ The extracted files are used when both are present. No game assets are included
 in this package.
 EOF
 
-GLIBC=$(objdump -T "$PKG/TrueCrimeNYC" "$PKG/regions/TrueCrimeNYCPAL" "$PKG/regions/TrueCrimeNYCPALEU" | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1 || true)
+GLIBC=$(objdump -T "$PKG/TrueCrimeNYC" "$PKG/regions/TrueCrimeNYCPAL" "$PKG/regions/TrueCrimeNYCPALEU" "$PKG/regions/TrueCrimeNYCPALDE" | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1 || true)
 [ -n "$GLIBC" ] || GLIBC=unknown
 {
     echo "NYC REEDux - native Linux build"

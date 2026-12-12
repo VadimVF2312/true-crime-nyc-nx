@@ -54,11 +54,13 @@ constexpr char kAsset[] = "TrueCrimeNYC.zip";
 constexpr char kExecutable[] = "TrueCrimeNYC.exe";
 constexpr char kPalExecutable[] = "regions/TrueCrimeNYCPAL.exe";
 constexpr char kPalEuExecutable[] = "regions/TrueCrimeNYCPALEU.exe";
+constexpr char kPalDeExecutable[] = "regions/TrueCrimeNYCPALDE.exe";
 #else
 constexpr char kAsset[] = "TrueCrimeNYC-linux-x86_64.tar.gz";
 constexpr char kExecutable[] = "TrueCrimeNYC";
 constexpr char kPalExecutable[] = "regions/TrueCrimeNYCPAL";
 constexpr char kPalEuExecutable[] = "regions/TrueCrimeNYCPALEU";
+constexpr char kPalDeExecutable[] = "regions/TrueCrimeNYCPALDE";
 #endif
 constexpr uint64_t kArchiveLimit = 1ull << 30;
 
@@ -93,9 +95,10 @@ fs::path ExecutablePath() {
 bool Protected(std::string_view name) {
     constexpr std::string_view keep[] = {"settings.toml", "settings-pal.toml", "launcher.toml",
         "launcher-pal.toml", "launcher-pal-eu.toml", "settings-pal-eu.toml",
-        "assets", "assets-pal", "assets-pal-eu", "textures", "music", "logs", "update", "shader-cache", "crashdumps"};
+        "launcher-pal-de.toml", "settings-pal-de.toml",
+        "assets", "assets-pal", "assets-pal-eu", "assets-pal-de", "textures", "music", "logs", "update", "shader-cache", "crashdumps"};
     if (std::ranges::find(keep, name) != std::end(keep)) return true;
-    for (std::string_view prefix : {"hdd-pal-eu", "hdd-pal", "hdd"}) {
+    for (std::string_view prefix : {"hdd-pal-de", "hdd-pal-eu", "hdd-pal", "hdd"}) {
         if (name.starts_with(prefix))
             return std::ranges::all_of(name.substr(prefix.size()), [](char c) { return c >= '0' && c <= '9'; });
     }
@@ -555,6 +558,9 @@ void CheckRequiredFiles(const fs::path& staged, const std::string& release) {
 #ifdef TCNYC_PAL_EU_SHA1
         kPalEuExecutable, "compiler/TrueCrimeNYCPALEU.lib", "compiler/config/game-pal-eu.toml",
 #endif
+#ifdef TCNYC_PAL_DE_SHA1
+        kPalDeExecutable, "compiler/TrueCrimeNYCPALDE.lib", "compiler/config/game-pal-de.toml",
+#endif
     };
 #else
     constexpr std::string_view required[] = {kExecutable, "BUILD.txt", "lib/libshaderc.so.1",
@@ -563,6 +569,9 @@ void CheckRequiredFiles(const fs::path& staged, const std::string& release) {
 #endif
 #ifdef TCNYC_PAL_EU_SHA1
         kPalEuExecutable,
+#endif
+#ifdef TCNYC_PAL_DE_SHA1
+        kPalDeExecutable,
 #endif
     };
 #endif
@@ -1117,7 +1126,10 @@ void Updater::DoDownload() {
 
 namespace {
 fs::path PalExecutable(app::GameRegion region) {
-    return BaseDir() / PathFromUtf8(region == app::GameRegion::PalEu ? kPalEuExecutable : kPalExecutable);
+    const char* exe = kPalExecutable;
+    if (region == app::GameRegion::PalEu) exe = kPalEuExecutable;
+    else if (region == app::GameRegion::PalDe) exe = kPalDeExecutable;
+    return BaseDir() / PathFromUtf8(exe);
 }
 }
 

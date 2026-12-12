@@ -33,6 +33,12 @@ function(tcnyc_add_launcher target)
         file(SHA1 "${pal_eu_xbe}" pal_eu_sha1)
         target_compile_definitions(${target} PRIVATE TCNYC_PAL_EU_SHA1="${pal_eu_sha1}")
     endif()
+    set(pal_de_xbe "${launcher_dir}/../assets-pal-de/default.xbe")
+    if(NOT TCNYC_PAL AND EXISTS "${pal_de_xbe}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${pal_de_xbe}")
+        file(SHA1 "${pal_de_xbe}" pal_de_sha1)
+        target_compile_definitions(${target} PRIVATE TCNYC_PAL_DE_SHA1="${pal_de_sha1}")
+    endif()
     target_include_directories(${target} PRIVATE
         "${launcher_dir}" "${CMAKE_CURRENT_BINARY_DIR}")
     set_property(SOURCE "${launcher_dir}/launcher.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES

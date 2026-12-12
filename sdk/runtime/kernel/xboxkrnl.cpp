@@ -1280,7 +1280,7 @@ KERNEL_EXPORT(29, ExSaveNonVolatileSetting, 4) {
 // widescreen (a 4:3 output plays the console's 4:3), 480p
 // the language setting reaches only the Fr/Es/It disc: the US and other PAL discs have English text only
 static uint32_t Language() {
-#if defined(TCNYC_PAL) && !TCNYC_PAL_EU
+#if defined(TCNYC_PAL) && !TCNYC_PAL_EU && !TCNYC_PAL_DE
     return app::Get().language;
 #else
     return 1;

@@ -909,7 +909,7 @@ TRACE_HOOK(0014A240, 25)
 TRACE_HOOK(0013CB50, 26)
 namespace tcnyc {
 void ReflectionDepthEnter(uint32_t &prev_rt, uint32_t &prev_ds);
-void ReflectionDepthLeave(uint32_t prev_rt, uint32_t prev_ds);
+void ReflectionDepthLeave(uint32_t prev_rt, uint32_t prev_ds, uint8_t *base);
 } // namespace tcnyc
 
 X86_EXTERN_FUNC(__imp__sub_00144250);
@@ -936,7 +936,7 @@ X86_FUNC(sub_00144250) {
     uint32_t prev_rt = 0, prev_ds = 0;
     tcnyc::ReflectionDepthEnter(prev_rt, prev_ds);
     __imp__sub_00144250(ctx, base);
-    tcnyc::ReflectionDepthLeave(prev_rt, prev_ds);
+    tcnyc::ReflectionDepthLeave(prev_rt, prev_ds, base);
     if (boosted) X86_MEMF32(kRoadWetness) = saved_wetness;
 }
 TRACE_HOOK(0014F460, 28)

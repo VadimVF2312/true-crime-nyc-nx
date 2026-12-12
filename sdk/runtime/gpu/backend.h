@@ -149,6 +149,10 @@ inline bool ViewUpInView(const CameraFrame& cam, int& axis, float (&up)[3]) {
 // Used so letterbox bars sliding out during a gameplay transition do not force the HUD back to 16:9.
 inline std::atomic<bool> g_gameplay_camera{false};
 
+// True while the gameplay HUD menu (kHudMenu) is in the title's active menu render list.
+// Defaults to true for harnesses without the menu hook; false on title/main/loading screens.
+inline std::atomic<bool> g_hud_menu_active{true};
+
 // DLSS availability, published by the D3D12 backend after its NGX probe. The menu reads it without
 // calling into the renderer; Unknown means the probe has not run yet.
 enum class DlssState : uint32_t { Unknown, Available, Unavailable, NotBuilt };

@@ -41,20 +41,20 @@ namespace fs = std::filesystem;
 namespace game {
 namespace {
 
-constexpr uint32_t kSongManager = TCNYC_PAL_EU ? 0x00373DCCu : TCNYC_PAL ? 0x373ECCu : 0x3735FCu;
-constexpr uint32_t kPlayerPointer = TCNYC_PAL_EU ? 0x003615BCu : TCNYC_PAL ? 0x3616BCu : 0x360E00u;
-constexpr uint32_t kRatingWeights = TCNYC_PAL_EU ? 0x00371F40u : TCNYC_PAL ? 0x00372040u : 0x00371770u;
+constexpr uint32_t kSongManager = TCNYC_PAL_DE ? 0x0037394Cu : TCNYC_PAL_EU ? 0x00373DCCu : TCNYC_PAL ? 0x373ECCu : 0x3735FCu;
+constexpr uint32_t kPlayerPointer = TCNYC_PAL_DE ? 0x0036113Cu : TCNYC_PAL_EU ? 0x003615BCu : TCNYC_PAL ? 0x3616BCu : 0x360E00u;
+constexpr uint32_t kRatingWeights = TCNYC_PAL_DE ? 0x00371AC0u : TCNYC_PAL_EU ? 0x00371F40u : TCNYC_PAL ? 0x00372040u : 0x00371770u;
 
 constexpr uint32_t kTabFilterOpenReturn = TC_ADDR(0x000C15AEu);
-constexpr uint32_t kRadioPickReturn = TCNYC_PAL_EU ? 0x00079795u : TCNYC_PAL ? 0x00079795u : 0x00079675u;
-constexpr uint32_t kMenuSongNameReturn = TCNYC_PAL_EU ? 0x000B888Fu : TCNYC_PAL ? 0x000B89BFu : 0x000B849Fu;
-constexpr uint32_t kMenuBandNameReturn = TCNYC_PAL_EU ? 0x000B88DAu : TCNYC_PAL ? 0x000B8A0Au : 0x000B84EAu;
-constexpr uint32_t kNowPlayingFind1 = TCNYC_PAL_EU ? 0x000BD540u : TCNYC_PAL ? 0x000BD670u : 0x000BD190u;
-constexpr uint32_t kNowPlayingBand = TCNYC_PAL_EU ? 0x000BD565u : TCNYC_PAL ? 0x000BD695u : 0x000BD1B5u;
-constexpr uint32_t kNowPlayingFind2 = TCNYC_PAL_EU ? 0x000BD5B0u : TCNYC_PAL ? 0x000BD6E0u : 0x000BD200u;
-constexpr uint32_t kNowPlayingSong = TCNYC_PAL_EU ? 0x000BD5D5u : TCNYC_PAL ? 0x000BD705u : 0x000BD225u;
-constexpr uint32_t kMenuCloseRatingReturn = TCNYC_PAL_EU ? 0x000C1B1Fu : TCNYC_PAL ? 0x000C1C4Fu : 0x000C1753u;
-constexpr uint32_t kMenuCloseOwnedReturn = TCNYC_PAL_EU ? 0x000C1B2Bu : TCNYC_PAL ? 0x000C1C5Bu : 0x000C175Fu;
+constexpr uint32_t kRadioPickReturn = TCNYC_PAL_DE ? 0x00079845u : TCNYC_PAL_EU ? 0x00079795u : TCNYC_PAL ? 0x00079795u : 0x00079675u;
+constexpr uint32_t kMenuSongNameReturn = TCNYC_PAL_DE ? 0x000B855Fu : TCNYC_PAL_EU ? 0x000B888Fu : TCNYC_PAL ? 0x000B89BFu : 0x000B849Fu;
+constexpr uint32_t kMenuBandNameReturn = TCNYC_PAL_DE ? 0x000B85AAu : TCNYC_PAL_EU ? 0x000B88DAu : TCNYC_PAL ? 0x000B8A0Au : 0x000B84EAu;
+constexpr uint32_t kNowPlayingFind1 = TCNYC_PAL_DE ? 0x000BD250u : TCNYC_PAL_EU ? 0x000BD540u : TCNYC_PAL ? 0x000BD670u : 0x000BD190u;
+constexpr uint32_t kNowPlayingBand = TCNYC_PAL_DE ? 0x000BD275u : TCNYC_PAL_EU ? 0x000BD565u : TCNYC_PAL ? 0x000BD695u : 0x000BD1B5u;
+constexpr uint32_t kNowPlayingFind2 = TCNYC_PAL_DE ? 0x000BD2C0u : TCNYC_PAL_EU ? 0x000BD5B0u : TCNYC_PAL ? 0x000BD6E0u : 0x000BD200u;
+constexpr uint32_t kNowPlayingSong = TCNYC_PAL_DE ? 0x000BD2E5u : TCNYC_PAL_EU ? 0x000BD5D5u : TCNYC_PAL ? 0x000BD705u : 0x000BD225u;
+constexpr uint32_t kMenuCloseRatingReturn = TCNYC_PAL_DE ? 0x000C182Fu : TCNYC_PAL_EU ? 0x000C1B1Fu : TCNYC_PAL ? 0x000C1C4Fu : 0x000C1753u;
+constexpr uint32_t kMenuCloseOwnedReturn = TCNYC_PAL_DE ? 0x000C183Bu : TCNYC_PAL_EU ? 0x000C1B2Bu : TCNYC_PAL ? 0x000C1C5Bu : 0x000C175Fu;
 
 constexpr uint32_t kFirstTrack = 6000;
 constexpr uint32_t kOriginalLastTrack = 6092;
@@ -413,6 +413,13 @@ X86_FUNC(sub_000AFF30) {
 }
 
 // Song name hash getter (this, song_index)
+// Prevent PAL-DE macro chaining (0xB0020 -> 0xB0160 -> 0xB02A0).
+#if TCNYC_PAL_DE
+#pragma push_macro("sub_000B0160")
+#pragma push_macro("__imp__sub_000B0160")
+#undef sub_000B0160
+#undef __imp__sub_000B0160
+#endif
 X86_EXTERN_FUNC(__imp__sub_000B0020);
 X86_FUNC(sub_000B0020) {
     const uint32_t ret = kernel::R32(ctx.esp);
@@ -434,6 +441,10 @@ X86_FUNC(sub_000B0020) {
     }
     __imp__sub_000B0020(ctx, base);
 }
+#if TCNYC_PAL_DE
+#pragma pop_macro("__imp__sub_000B0160")
+#pragma pop_macro("sub_000B0160")
+#endif
 
 // Band name hash getter (this, song_index)
 X86_EXTERN_FUNC(__imp__sub_000B0060);

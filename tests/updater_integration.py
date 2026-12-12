@@ -138,6 +138,10 @@ shutil.copyfile(os.environ["TCNYC_FIXTURE_" + key], args[args.index("-o") + 1])
         (payload / pal_eu_exe).write_bytes(b"new PAL EU executable")
         (payload / "hdd-pal-eu").mkdir()
         (payload / "hdd-pal-eu" / "save").write_bytes(b"package data")
+        pal_de_exe = "regions/TrueCrimeNYCPALDE.exe" if WINDOWS else "regions/TrueCrimeNYCPALDE"
+        (payload / pal_de_exe).write_bytes(b"new PAL DE executable")
+        (payload / "hdd-pal-de").mkdir()
+        (payload / "hdd-pal-de" / "save").write_bytes(b"package data")
         (payload / "UPDATE-PROTOCOL").write_bytes(b"tcnyc-update-1\n1.0.1\n")
         (payload / "BUILD.txt").write_bytes(b"replacement")
         (payload / "lib" / "libshaderc.so.1").write_bytes(b"fixture")
@@ -146,7 +150,8 @@ shutil.copyfile(os.environ["TCNYC_FIXTURE_" + key], args[args.index("-o") + 1])
         (payload / "lockdir" / "file").write_bytes(b"replacement")
         if WINDOWS:
             for name in ("clang.exe", "lld-link.exe", "xbe_recomp.exe", "TrueCrimeNYC.lib", "config/game.toml",
-                         "TrueCrimeNYCPAL.lib", "config/game-pal.toml", "TrueCrimeNYCPALEU.lib", "config/game-pal-eu.toml"):
+                         "TrueCrimeNYCPAL.lib", "config/game-pal.toml", "TrueCrimeNYCPALEU.lib", "config/game-pal-eu.toml",
+                         "TrueCrimeNYCPALDE.lib", "config/game-pal-de.toml"):
                 path = payload / "compiler" / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b"fixture")
@@ -175,6 +180,9 @@ shutil.copyfile(os.environ["TCNYC_FIXTURE_" + key], args[args.index("-o") + 1])
             (root / pal_eu_exe).write_bytes(b"old PAL EU executable")
             (root / "hdd-pal-eu").mkdir()
             (root / "hdd-pal-eu" / "save").write_bytes(b"PAL EU user save")
+            (root / pal_de_exe).write_bytes(b"old PAL DE executable")
+            (root / "hdd-pal-de").mkdir()
+            (root / "hdd-pal-de" / "save").write_bytes(b"PAL DE user save")
             shutil.copy2(old, root / EXE)
             (root / "BUILD.txt").write_bytes(b"initial")
             return root
@@ -202,6 +210,8 @@ shutil.copyfile(os.environ["TCNYC_FIXTURE_" + key], args[args.index("-o") + 1])
         expect((root / "hdd-pal" / "save").read_bytes() == b"PAL user save", "PAL save was overwritten.")
         expect((root / pal_eu_exe).read_bytes() == b"new PAL EU executable", "PAL EU executable was not updated.")
         expect((root / "hdd-pal-eu" / "save").read_bytes() == b"PAL EU user save", "PAL EU save was overwritten.")
+        expect((root / pal_de_exe).read_bytes() == b"new PAL DE executable", "PAL DE executable was not updated.")
+        expect((root / "hdd-pal-de" / "save").read_bytes() == b"PAL DE user save", "PAL DE save was overwritten.")
         library = root / "lib" / "libshaderc.so.1"
         expect(library.is_file() and library.read_bytes() == b"fixture", "Pruning removed the case-renamed file.")
         expect(not previous_library.exists() or previous_library.samefile(library), "The old library was not pruned.")

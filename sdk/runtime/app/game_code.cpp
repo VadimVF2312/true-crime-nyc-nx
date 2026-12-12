@@ -140,7 +140,9 @@ fs::path StampFile(const Image& image) {
 }
 std::wstring Quote(const fs::path& path) { return L"\"" + path.wstring() + L"\""; }
 fs::path CompileLog() {
-#if TCNYC_PAL_EU
+#if TCNYC_PAL_DE
+    return DataDir() / "logs" / "compile-pal-de.log";
+#elif TCNYC_PAL_EU
     return DataDir() / "logs" / "compile-pal-eu.log";
 #elif defined(TCNYC_PAL)
     return DataDir() / "logs" / "compile-pal.log";
@@ -848,7 +850,8 @@ bool SharedCompiler() {
     return fs::is_regular_file(ExeDir() / "TrueCrimeNYC.exe", ec);
 #else
     return fs::is_regular_file(ExeDir() / kRegionsFolder / "TrueCrimeNYCPAL.exe", ec) ||
-           fs::is_regular_file(ExeDir() / kRegionsFolder / "TrueCrimeNYCPALEU.exe", ec);
+           fs::is_regular_file(ExeDir() / kRegionsFolder / "TrueCrimeNYCPALEU.exe", ec) ||
+           fs::is_regular_file(ExeDir() / kRegionsFolder / "TrueCrimeNYCPALDE.exe", ec);
 #endif
 }
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.1 (2026-12-12)
+
+### Regional Support
+
+- **German PAL (`TrueCrimeNYCPALDE`) support.** Added full support for the German PAL Xbox release alongside US NTSC, European PAL (Fr/Es/It), and European PAL (other) across Windows (Direct3D 12 & Vulkan), Linux/SteamOS, the launcher, built-in updater, and RecompLauncher (`assets-pal-de/`, `settings-pal-de.toml`, `hdd-pal-de/`).
+
+### Graphics, HUD & Rendering (Direct3D 12 & Vulkan)
+
+- **Unstretched HUD & circular radar by default.** Gameplay HUD and menus now keep their native 1:1 proportions (`17:12` aspect) on 16:9 and ultrawide displays by default so the minimap radar is a true circle, with depth-mask shift tracking keeping minimap road lines aligned and corner HUD elements anchored cleanly.
+- **Prevented long centered text from splitting.** Added per-frame centered text-run tracking in `UiSqueeze()` on both Direct3D 12 and Vulkan so long centered objective banners and subtitles (such as German translations split across glyph draws or font atlas pages) stay centered together instead of snapping their trailing letters to the right-edge HUD band.
+- **Stronger, cleaner road reflections.** Raised the dry-road planar reflection floor (`1.0`, tunable via `TCNYC_ROAD_REFLECTION` in dev builds) and added reversed-Z oblique near-plane clipping (`sub_0022C1D0` / `sub_00244A90`) across all 4 game builds so below-road geometry no longer occludes or flickers in the reflected view (`TCNYC_ROAD_REFLECTION_CLIP=0` disables in dev builds).
+
 ## 1.0.0 (2026-12-06)
 
 **NYC REEDux 1.0.0** graduates out of beta as a full native Windows (Direct3D 12 & Vulkan) and Linux/SteamOS (Vulkan) port of *True Crime: New York City* supporting US NTSC and both European PAL releases.

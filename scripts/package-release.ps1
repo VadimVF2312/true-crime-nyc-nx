@@ -2,6 +2,7 @@ param(
     [Parameter(Mandatory = $true)][string]$BuildDir,
     [Parameter(Mandatory = $true)][string]$PalBuildDir,
     [Parameter(Mandatory = $true)][string]$PalEuBuildDir,
+    [Parameter(Mandatory = $true)][string]$PalDeBuildDir,
     [Parameter(Mandatory = $true)][string]$SdkDir,
     [Parameter(Mandatory = $true)][string]$RuntimeDir,
     [string]$OutputPath
@@ -43,7 +44,7 @@ function Add-ReleaseFile([string]$File, [string]$Entry) {
     }
     $source = (Resolve-Path -LiteralPath $File).Path
     if ([IO.Path]::GetExtension($Entry) -in '.xbe', '.iso' -or
-        $Entry -match '(?i)(^|/)(generated|assets-pal(-eu)?)(/|$)') {
+        $Entry -match '(?i)(^|/)(generated|assets-pal(-(eu|de))?)(/|$)') {
         throw "Refusing to package game-derived input: $Entry"
     }
     $zipEntry = $zip.CreateEntry($Entry, [IO.Compression.CompressionLevel]::Optimal)
@@ -66,7 +67,8 @@ function Add-ReleaseFile([string]$File, [string]$Entry) {
 $exe = Join-Path $BuildDir 'TrueCrimeNYC.exe'
 $palExe = Join-Path $PalBuildDir 'TrueCrimeNYCPAL.exe'
 $palEuExe = Join-Path $PalEuBuildDir 'TrueCrimeNYCPALEU.exe'
-foreach ($hostExe in @($exe, $palExe, $palEuExe)) {
+$palDeExe = Join-Path $PalDeBuildDir 'TrueCrimeNYCPALDE.exe'
+foreach ($hostExe in @($exe, $palExe, $palEuExe, $palDeExe)) {
     $hostBuild = Split-Path -Parent $hostExe
     if (!(Test-Path -LiteralPath $hostExe -PathType Leaf)) {
         throw "Release executable not found: $hostExe. Build the release target first."
@@ -135,7 +137,7 @@ $getCachePath = {
 }
 $dlssSdk = & $getCachePath $BuildDir 'TCNYC_DLSS_SDK'
 $dlssVkSdk = & $getCachePath $BuildDir 'TCNYC_DLSS_VK_SDK'
-foreach ($regionDir in @($PalBuildDir, $PalEuBuildDir)) {
+foreach ($regionDir in @($PalBuildDir, $PalEuBuildDir, $PalDeBuildDir)) {
     $regionDlss = & $getCachePath $regionDir 'TCNYC_DLSS_SDK'
     $regionDlssVk = & $getCachePath $regionDir 'TCNYC_DLSS_VK_SDK'
     if ($regionDlss -ne $dlssSdk) {
@@ -267,6 +269,7 @@ try {
         Add-ReleaseDirectory 'regions/'
         Add-ReleaseFile $palExe 'regions/TrueCrimeNYCPAL.exe'
         Add-ReleaseFile $palEuExe 'regions/TrueCrimeNYCPALEU.exe'
+        Add-ReleaseFile $palDeExe 'regions/TrueCrimeNYCPALDE.exe'
         Add-ReleaseFile (Join-Path $root 'README.md') 'README.md'
         Add-ReleaseFile (Join-Path $root 'README-LINUX.md') 'README-LINUX.md'
         Add-ReleaseFile (Join-Path $root 'CHANGELOG.md') 'CHANGELOG.md'
@@ -289,6 +292,7 @@ try {
         }
         Add-ReleaseFile (Join-Path $PalBuildDir 'compiler/TrueCrimeNYCPAL.lib') 'compiler/TrueCrimeNYCPAL.lib'
         Add-ReleaseFile (Join-Path $PalEuBuildDir 'compiler/TrueCrimeNYCPALEU.lib') 'compiler/TrueCrimeNYCPALEU.lib'
+        Add-ReleaseFile (Join-Path $PalDeBuildDir 'compiler/TrueCrimeNYCPALDE.lib') 'compiler/TrueCrimeNYCPALDE.lib'
         foreach ($directory in 'config', 'include', 'xdk') {
             $path = Join-Path $compiler $directory
             if (!(Test-Path -LiteralPath $path -PathType Container)) {

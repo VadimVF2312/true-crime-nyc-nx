@@ -8,7 +8,14 @@
 #include <iostream>
 #include <vector>
 
+#if TCNYC_PAL_DE
+#pragma push_macro("sub_0007DD80")
+#undef sub_0007DD80
+#endif
 X86_EXTERN_FUNC(sub_0007DBD0);
+#if TCNYC_PAL_DE
+#pragma pop_macro("sub_0007DD80")
+#endif
 X86_EXTERN_FUNC(sub_0001E370);
 X86_EXTERN_FUNC(sub_000143B0);
 X86_EXTERN_FUNC(sub_000158F0);
@@ -89,7 +96,14 @@ void Add() {
     ctx.esp = kStack;
     const uint32_t words[] = {TC_ADDR(0x1E492), kTarget, 18, kBodyName, kHeadName, kBodyKey, kHeadKey, 6, 1};
     for (uint32_t i = 0; i < 9; ++i) X86_MEM32(kStack + i * 4) = words[i];
+#if TCNYC_PAL_DE
+#pragma push_macro("sub_0007DD80")
+#undef sub_0007DD80
+#endif
     sub_0007DBD0(ctx, base);
+#if TCNYC_PAL_DE
+#pragma pop_macro("sub_0007DD80")
+#endif
     Expect(ctx.esp == kStack + 36, "add must pop all eight arguments and its return address");
 }
 }  // namespace

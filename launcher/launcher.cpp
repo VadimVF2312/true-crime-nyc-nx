@@ -63,7 +63,9 @@ fs::path FromUtf8(std::string_view text) {
 }
 
 fs::path PreferencesPath() {
-#if TCNYC_PAL_EU
+#if TCNYC_PAL_DE
+    constexpr char name[] = "launcher-pal-de.toml";
+#elif TCNYC_PAL_EU
     constexpr char name[] = "launcher-pal-eu.toml";
 #elif defined(TCNYC_PAL)
     constexpr char name[] = "launcher-pal.toml";
@@ -1203,7 +1205,8 @@ bool DrawLauncher(SDL_Window *window, SDL_Renderer *renderer, float scale, app::
                     notice.clear();
                 }
 #ifndef TCNYC_PAL
-                if (iso.empty() && (PalInstalled(app::GameRegion::Pal) || PalInstalled(app::GameRegion::PalEu))) {
+                if (iso.empty() && (PalInstalled(app::GameRegion::Pal) || PalInstalled(app::GameRegion::PalEu) ||
+                                    PalInstalled(app::GameRegion::PalDe))) {
                     ImGui::SameLine();
                     ImGui::Checkbox("Prefer PAL from local assets", &prefer_pal);
                 }
@@ -1212,6 +1215,8 @@ bool DrawLauncher(SDL_Window *window, SDL_Renderer *renderer, float scale, app::
                 if (detected.region == app::GameRegion::Unknown)
                     ImGui::TextDisabled("%s", iso.empty() ? "Choose a supported Xbox ISO or extracted game folder."
                                                             : "This path has no supported Xbox disc.");
+                else if (detected.region == app::GameRegion::PalDe)
+                    ImGui::TextUnformatted("Detected: German PAL");
                 else if (detected.region == app::GameRegion::PalEu)
                     ImGui::TextUnformatted("Detected: European PAL (other disc)");
                 else

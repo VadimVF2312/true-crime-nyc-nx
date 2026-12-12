@@ -7,7 +7,7 @@
     {
       "id": "game",
       "label": "Your Xbox disc image (.iso) or extracted game folder (USA or Europe)",
-      "help": "Supports the US NTSC and both European PAL discs (standard and Fr/Es/It), as a Redump/XISO .iso or an extracted folder with default.xbe.",
+      "help": "Supports the US NTSC and European PAL discs (standard, Fr/Es/It, and Germany), as a Redump/XISO .iso or an extracted folder with default.xbe.",
       "role": "game",
       "formats": [
         { "type": "file", "extensions": ["iso"] },
@@ -20,7 +20,8 @@
       "dumps": [
         { "name": "USA", "size": 7825162240, "crc32": "3012a673" },
         { "name": "Europe", "size": 7825162240, "crc32": "8c5032ff" },
-        { "name": "Europe (Fr,Es,It)", "size": 7825162240, "crc32": "ec6b8669" }
+        { "name": "Europe (Fr,Es,It)", "size": 7825162240, "crc32": "ec6b8669" },
+        { "name": "Germany", "size": 7825162240, "crc32": "6fda1692" }
       ]
     }
   ],
@@ -38,6 +39,7 @@
     "{data}/hdd",
     "{data}/hdd-pal",
     "{data}/hdd-pal-eu",
+    "{data}/hdd-pal-de",
     "{data}/settings.toml"
   ],
   "config": [
