@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.2 (2026-12-13)
+
+### HUD & Subtitle Alignment (Direct3D 12 & Vulkan)
+
+- **Dual-wield weapon HUD alignment.** Extended the top-right `top_band` anchor cutoff from `72%` to `64%` width so both dual-wield weapon icons and both ammo arcs shift to the top-right edge together instead of separating the left weapon from its ammo arc.
+- **Subtitle separation fix.** Lowered `bottom_glyph`'s vertical threshold from `80%` to `72%` height and gated its left-edge minimap exclusion on an active minimap (`minimap_active`) so cutscene and gameplay subtitles stay intact and centered without splitting on the left.
+- **Top-left hint boxes & `OBJECTIVE` overlap fix.** Raised `hint_box`'s width cap to `72%` so wide `HINT:` banners anchor cleanly to the top-left corner, and cleared the hint-box latch immediately after its enclosed glyphs finish so later centered `OBJECTIVE` banners and street signs never get swallowed into the top-left HUD.
+- **Top-left phone & lower-right car damage bar alignment.** Extended the top-left corner-icon band to `45%` height so tall icons like the Motorola flip phone anchor to the top-left corner, and kept `bottom_glyph` capped at `72%` width so the `1×28` red left-side car damage bar shifts right with the car icon.
+- **Interrogation overlay alignment.** Lowered the tall vertical-overlay `lo` bound from `12%` to `4%` width so the interrogation meter latches `menu_frame_` and keeps its `NEGOTIATE` / `ABUSE` prompt boxes and endcaps aligned.
+
 ## 1.0.1 (2026-12-12)
 
 ### Regional Support

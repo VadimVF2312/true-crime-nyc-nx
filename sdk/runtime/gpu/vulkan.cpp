@@ -9338,7 +9338,7 @@ float VulkanBackend::UiSqueeze(const State& s, const Assembled& a, const std::ar
         if (!additive &&
             (((hi - lo) > float(width_) * 0.55f && (y_hi - y_lo) > float(height_) * 0.35f) ||
              ((y_hi - y_lo) > float(height_) * 0.22f && (hi - lo) < float(width_) * 0.20f &&
-              lo >= float(width_) * 0.12f && hi <= float(width_) * 0.65f && y_lo < float(height_) * 0.50f &&
+              lo >= float(width_) * 0.04f && hi <= float(width_) * 0.65f && y_lo < float(height_) * 0.50f &&
               y_hi > float(height_) * 0.35f)))
             menu_frame_ = cur;
         const bool in_menu = menu_frame_ == cur || (cur > 0 && menu_frame_ == cur - 1) ||
@@ -9348,13 +9348,16 @@ float VulkanBackend::UiSqueeze(const State& s, const Assembled& a, const std::ar
         const float edge_shift = std::max(0.0f, box_aspect / aspect_ - squeeze);
         if (shift_x && edge_anchor && edge_shift > 1e-4f && world_frame_ == cur && !in_menu &&
             g_hud_menu_active.load(std::memory_order_relaxed)) {
-            const bool bottom_glyph = (hi - lo) < 24.0f && (y_hi - y_lo) < 34.0f && y_lo > float(height_) * 0.80f &&
-                                      lo >= float(width_) * 0.28f && hi <= float(width_) * 0.72f;
+            const bool minimap_active = zmask_shift_frame_ == cur || stencil_shift_frame_ == cur;
+            const bool bottom_glyph =
+                (hi - lo) < 24.0f && (y_hi - y_lo) < 34.0f && y_lo > float(height_) * 0.72f &&
+                (!minimap_active || lo >= float(width_) * 0.28f || (y_hi - y_lo) > 20.0f) &&
+                hi <= float(width_) * 0.72f;
             const bool top_band = y_hi <= float(height_) * 0.25f;
             const bool bot_band = y_lo >= float(height_) * 0.52f;
             const bool hint_box = !tex[0] && lo <= float(width_) * 0.12f && y_lo <= float(height_) * 0.15f &&
                                   y_hi <= float(height_) * 0.45f && (hi - lo) >= float(width_) * 0.12f &&
-                                  hi <= float(width_) * 0.42f;
+                                  hi <= float(width_) * 0.72f;
             if (hint_box) {
                 if (hint_frame_ != cur) {
                     hint_frame_ = cur;
@@ -9370,9 +9373,10 @@ float VulkanBackend::UiSqueeze(const State& s, const Assembled& a, const std::ar
                 }
             }
             const bool in_hint = hint_frame_ == cur && lo >= hint_x0_ - 4.0f && hi <= hint_x1_ + 4.0f &&
-                                 y_lo >= hint_y0_ - 4.0f && y_hi <= hint_y1_ + 4.0f;
-            // Keep free-floating top-band text (sliding car radio track popups, banners) from splitting at the left cutoff.
-            const bool top_text_glyph = !in_hint && top_band && (hi - lo) < 36.0f && (y_hi - y_lo) < 44.0f;
+                                 y_lo >= hint_y0_ - 2.0f && y_hi <= hint_y1_ + 1.0f;
+            if (!hint_box && hint_frame_ == cur && !in_hint) hint_frame_ = ~0ull;
+            // Keep free-floating upper-half text (sliding car radio track popups, banners) from splitting at the left cutoff.
+            const bool top_text_glyph = !in_hint && y_hi <= float(height_) * 0.45f && (hi - lo) < 36.0f && (y_hi - y_lo) < 44.0f;
             // Long centered strings (e.g. German objectives/subtitles) can be split across multiple draws
             // (per-glyph, per-batch, or font atlas page switches such as 'Ü' -> 'HREN'). Keep any textured
             // text-line draw that continues an active centered run on the same baseline centered instead of
@@ -9384,10 +9388,11 @@ float VulkanBackend::UiSqueeze(const State& s, const Assembled& a, const std::ar
                 y_lo >= text_run_y0_ - 10.0f && y_hi <= text_run_y1_ + 10.0f &&
                 lo >= text_run_x0_ - 8.0f && lo <= text_run_x1_ + 44.0f;
             if (!bottom_glyph && !continues_centered_text) {
-                if (in_hint || (!top_text_glyph && top_band && hi <= float(width_) * 0.26f) ||
+                if (in_hint || (!top_text_glyph && y_hi <= float(height_) * 0.45f && hi <= float(width_) * 0.26f) ||
                     (bot_band && hi <= float(width_) * 0.42f))
                     *shift_x = -edge_shift;
-                else if ((y_hi <= float(height_) * 0.45f && lo >= float(width_) * 0.72f) ||
+                else if ((top_band && lo >= float(width_) * 0.64f) ||
+                         (y_hi <= float(height_) * 0.45f && lo >= float(width_) * 0.72f) ||
                          (bot_band && lo >= float(width_) * 0.64f))
                     *shift_x = edge_shift;
             }

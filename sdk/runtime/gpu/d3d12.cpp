@@ -4108,7 +4108,7 @@ float D3D12Backend::UiSqueeze(const State& s, const Assembled& a, const DrawText
         if (!additive &&
             (((hi - lo) > float(guest_w_) * 0.55f && (y_hi - y_lo) > float(guest_h_) * 0.35f) ||
              ((y_hi - y_lo) > float(guest_h_) * 0.22f && (hi - lo) < float(guest_w_) * 0.20f &&
-              lo >= float(guest_w_) * 0.12f && hi <= float(guest_w_) * 0.65f && y_lo < float(guest_h_) * 0.50f &&
+              lo >= float(guest_w_) * 0.04f && hi <= float(guest_w_) * 0.65f && y_lo < float(guest_h_) * 0.50f &&
               y_hi > float(guest_h_) * 0.35f)))
             menu_frame_ = frame_;
         const bool in_menu = menu_frame_ == frame_ || (frame_ > 0 && menu_frame_ == frame_ - 1) ||
@@ -4118,17 +4118,21 @@ float D3D12Backend::UiSqueeze(const State& s, const Assembled& a, const DrawText
         const float edge_shift = std::max(0.0f, box_aspect / aspect_ - squeeze);
         if (shift_x && edge_anchor && edge_shift > 1e-4f && world_frame_ == frame_ && !in_menu &&
             g_hud_menu_active.load(std::memory_order_relaxed)) {
-            const bool bottom_glyph = (hi - lo) < 24.0f && (y_hi - y_lo) < 34.0f && y_lo > float(guest_h_) * 0.80f &&
-                                      lo >= float(guest_w_) * 0.28f && hi <= float(guest_w_) * 0.72f;
+            const bool minimap_active = zmask_shift_frame_ == frame_ || stencil_shift_frame_ == frame_;
+            const bool bottom_glyph =
+                (hi - lo) < 24.0f && (y_hi - y_lo) < 34.0f && y_lo > float(guest_h_) * 0.72f &&
+                (!minimap_active || lo >= float(guest_w_) * 0.28f || (y_hi - y_lo) > 20.0f) &&
+                hi <= float(guest_w_) * 0.72f;
             const bool top_band = y_hi <= float(guest_h_) * 0.25f;
             const bool bot_band = y_lo >= float(guest_h_) * 0.52f;
             // Top-left tutorial / hint boxes (untextured translucent backdrop + enclosed text) can extend
-            // past 26% width or 25% height. Latch the box bounds so both the box and every glyph inside it
-            // shift to the left edge together instead of splitting mid-sentence, while capping the right
-            // edge at 42% so centered street-name signs never get swallowed into the top-left HUD.
+            // past 26% width or 25% height (e.g. wide "HINT:" banners up to ~62% width). Latch the box
+            // bounds while its immediately-following glyphs draw inside it, then clear the latch as soon
+            // as any draw lands outside so later centered banners (e.g. OBJECTIVE or street signs) never
+            // get swallowed into the top-left HUD.
             const bool hint_box = !stages.res[0] && lo <= float(guest_w_) * 0.12f && y_lo <= float(guest_h_) * 0.15f &&
                                   y_hi <= float(guest_h_) * 0.45f && (hi - lo) >= float(guest_w_) * 0.12f &&
-                                  hi <= float(guest_w_) * 0.42f;
+                                  hi <= float(guest_w_) * 0.72f;
             if (hint_box) {
                 if (hint_frame_ != frame_) {
                     hint_frame_ = frame_;
@@ -4144,9 +4148,10 @@ float D3D12Backend::UiSqueeze(const State& s, const Assembled& a, const DrawText
                 }
             }
             const bool in_hint = hint_frame_ == frame_ && lo >= hint_x0_ - 4.0f && hi <= hint_x1_ + 4.0f &&
-                                 y_lo >= hint_y0_ - 4.0f && y_hi <= hint_y1_ + 4.0f;
-            // Keep free-floating top-band text (sliding car radio track popups, banners) from splitting at the left cutoff.
-            const bool top_text_glyph = !in_hint && top_band && (hi - lo) < 36.0f && (y_hi - y_lo) < 44.0f;
+                                 y_lo >= hint_y0_ - 2.0f && y_hi <= hint_y1_ + 1.0f;
+            if (!hint_box && hint_frame_ == frame_ && !in_hint) hint_frame_ = ~0ull;
+            // Keep free-floating upper-half text (sliding car radio track popups, banners) from splitting at the left cutoff.
+            const bool top_text_glyph = !in_hint && y_hi <= float(guest_h_) * 0.45f && (hi - lo) < 36.0f && (y_hi - y_lo) < 44.0f;
             // Long centered strings (e.g. German objectives/subtitles) can be split across multiple draws
             // (per-glyph, per-batch, or font atlas page switches such as 'Ü' -> 'HREN'). Keep any textured
             // text-line draw that continues an active centered run on the same baseline centered instead of
@@ -4158,10 +4163,11 @@ float D3D12Backend::UiSqueeze(const State& s, const Assembled& a, const DrawText
                 y_lo >= text_run_y0_ - 10.0f && y_hi <= text_run_y1_ + 10.0f &&
                 lo >= text_run_x0_ - 8.0f && lo <= text_run_x1_ + 44.0f;
             if (!bottom_glyph && !continues_centered_text) {
-                if (in_hint || (!top_text_glyph && top_band && hi <= float(guest_w_) * 0.26f) ||
+                if (in_hint || (!top_text_glyph && y_hi <= float(guest_h_) * 0.45f && hi <= float(guest_w_) * 0.26f) ||
                     (bot_band && hi <= float(guest_w_) * 0.42f))
                     *shift_x = -edge_shift;
-                else if ((y_hi <= float(guest_h_) * 0.45f && lo >= float(guest_w_) * 0.72f) ||
+                else if ((top_band && lo >= float(guest_w_) * 0.64f) ||
+                         (y_hi <= float(guest_h_) * 0.45f && lo >= float(guest_w_) * 0.72f) ||
                          (bot_band && lo >= float(guest_w_) * 0.64f))
                     *shift_x = edge_shift;
             }
