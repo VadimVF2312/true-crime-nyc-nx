@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.3 (2026-12-15)
+
+### Graphics & HUD Fixes (Direct3D 12 & Vulkan)
+
+- **Fixed flickering skybox/cloud layer.** Restored the frame's world directional light intensities (`c[181/183/185]`) on the alpha-blended cloud draw when a preceding unlit prop clobbered them to zero (an original Xbox engine state-leak bug that caused the sky to snap dark and bright as unlit props entered and left the view).
+- **Fixed ultrawide elevator floor-select panel alignment.** Added a tall side-panel check (`w >= 15%`, `h > 35%`, `y_hi > 45%`) to `menu_frame_` so the elevator floor-select panel keeps its arrows, floor box, and button aligned with the panel instead of shifting individual elements onto the ultrawide edge.
+
 ## 1.0.2 (2026-12-13)
 
 ### HUD & Subtitle Alignment (Direct3D 12 & Vulkan)

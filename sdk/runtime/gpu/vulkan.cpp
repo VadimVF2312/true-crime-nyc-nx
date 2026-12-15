@@ -1493,6 +1493,8 @@ private:
     mutable float zmask_shift_x_ = 0.0f;
     mutable uint64_t text_run_frame_ = ~0ull;      // frames_ + 1 when a centered text-line draw ran
     mutable float text_run_x0_ = 0, text_run_y0_ = 0, text_run_x1_ = 0, text_run_y1_ = 0;
+    uint64_t sky_lights_frame_ = ~0ull;            // frames_ + 1 when lit world geometry uploaded non-zero c[181/183/185]
+    std::array<float, 4> sky_light_c_[3] = {};     // world directional light intensities (c[181], c[183], c[185])
     // Host-side light-space wall depth map for interior projective shadows (parity with d3d12.cpp).
     static constexpr uint32_t kIntShadowSize = 512;
     AoImage int_sh_depth_{};
@@ -9330,13 +9332,15 @@ float VulkanBackend::UiSqueeze(const State& s, const Assembled& a, const std::ar
     }
     const bool full_width = lo <= 0.5f && hi >= float(width_) - 0.5f;
     if (!full_width) {
-        // Keep full-screen/dialog menus and tall vertical overlays (e.g. the interrogation meter)
-        // centered so their attached prompt boxes and endcaps stay aligned with them. Ignore
-        // additive screen-space effects (sun/streetlight flares) so rotating the camera past a flare
-        // never snaps the HUD back to center.
+        // Keep full-screen/dialog menus, tall side panels (e.g. elevator floor selector), and tall vertical
+        // overlays (e.g. the interrogation meter) centered so their attached prompt boxes, buttons and endcaps
+        // stay aligned with them. Ignore additive screen-space effects (sun/streetlight flares) so rotating the
+        // camera past a flare never snaps the HUD back to center.
         const bool additive = SimpleState(s, kMBlendEnable) && SimpleState(s, kMDestBlend) == 1;
         if (!additive &&
             (((hi - lo) > float(width_) * 0.55f && (y_hi - y_lo) > float(height_) * 0.35f) ||
+             ((hi - lo) >= float(width_) * 0.15f && (y_hi - y_lo) > float(height_) * 0.35f &&
+              y_hi > float(height_) * 0.45f) ||
              ((y_hi - y_lo) > float(height_) * 0.22f && (hi - lo) < float(width_) * 0.20f &&
               lo >= float(width_) * 0.04f && hi <= float(width_) * 0.65f && y_lo < float(height_) * 0.50f &&
               y_hi > float(height_) * 0.35f)))
@@ -10316,20 +10320,43 @@ void VulkanBackend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t
         c.spread[1][1] = int_sh_z_offset;
     }
     splits.At("fill constants");
+    // Restore world directional light intensities (c[181/183/185]) for the cloud layer when a preceding
+    // unlit prop clobbered them to zero (mirrors d3d12.cpp UploadConstants).
+    const bool prog_vs = !a.pretransformed && s.vs;
+    if (prog_vs && (k.wmask & 7u) != 0 && k.zwrite && s.vsc[186][0] < 0.99f &&
+        (s.vsc[181][0] + s.vsc[183][0] + s.vsc[185][0]) > 1e-4f) {
+        sky_lights_frame_ = frames_ + 1;
+        sky_light_c_[0] = s.vsc[181];
+        sky_light_c_[1] = s.vsc[183];
+        sky_light_c_[2] = s.vsc[185];
+    }
+    const bool patch_sky_lights =
+        prog_vs && k.blend == 1 && k.src == 0x302u && k.dst == 0x303u && !k.zwrite && k.zen && (k.wmask & 7u) != 0 &&
+        tex[0] != nullptr && s.vsc[186][0] < 0.99f &&
+        s.vsc[181][0] == 0.0f && s.vsc[183][0] == 0.0f && s.vsc[185][0] == 0.0f &&
+        sky_lights_frame_ == frames_ + 1;
     // The vertex and draw constants are usually unchanged from the previous draw (vsc by the render thread's
     // serial, the draw block by a memcmp): reuse the ring offset instead of copying 5 KB again. Both offsets
     // are cleared whenever the ring resets or grows.
     UploadAlloc vc_alloc{};
-    if (vsc_valid_ && s.vsc_serial && s.vsc_serial == vsc_serial_) {
+    if (!patch_sky_lights && vsc_valid_ && s.vsc_serial && s.vsc_serial == vsc_serial_) {
         vc_alloc = {upload_, vsc_off_};
     } else {
         void* vc = nullptr;
         vc_alloc = AllocUpload(sizeof(s.vsc), 256, &vc);
         if (!vc) return;
         std::memcpy(vc, s.vsc.data(), sizeof(s.vsc));
-        vsc_valid_ = true;
-        vsc_serial_ = s.vsc_serial;
-        vsc_off_ = vc_alloc.offset;
+        if (patch_sky_lights) {
+            auto* regs = reinterpret_cast<std::array<float, 4>*>(vc);
+            regs[181] = sky_light_c_[0];
+            regs[183] = sky_light_c_[1];
+            regs[185] = sky_light_c_[2];
+            vsc_valid_ = false;
+        } else {
+            vsc_valid_ = true;
+            vsc_serial_ = s.vsc_serial;
+            vsc_off_ = vc_alloc.offset;
+        }
     }
     UploadAlloc dc_alloc{};
     if (dc_valid_ && std::memcmp(&last_dc_, &c, sizeof(c)) == 0) {

@@ -1548,6 +1548,8 @@ private:
     mutable float zmask_shift_x_ = 0.0f;
     mutable uint64_t text_run_frame_ = ~0ull;       // frame_ when a centered text-line draw ran
     mutable float text_run_x0_ = 0, text_run_y0_ = 0, text_run_x1_ = 0, text_run_y1_ = 0;
+    uint64_t sky_lights_frame_ = ~0ull;             // frame_ when lit world geometry uploaded non-zero c[181/183/185]
+    std::array<float, 4> sky_light_c_[3] = {};      // world directional light intensities (c[181], c[183], c[185])
     // Host-side light-space wall depth map for interior projective shadows (occludes wall-to-wall bleed-through).
     static constexpr uint32_t kIntShadowSize = 512;
     ComPtr<ID3D12Resource> int_sh_depth_;
@@ -4100,13 +4102,15 @@ float D3D12Backend::UiSqueeze(const State& s, const Assembled& a, const DrawText
     }
     const bool full_width = lo <= 0.5f && hi >= float(guest_w_) - 0.5f;
     if (!full_width) {
-        // Keep full-screen/dialog menus and tall vertical overlays (e.g. the interrogation meter)
-        // centered so their attached prompt boxes and endcaps stay aligned with them. Ignore
-        // additive screen-space effects (sun/streetlight flares) so rotating the camera past a flare
-        // never snaps the HUD back to center.
+        // Keep full-screen/dialog menus, tall side panels (e.g. elevator floor selector), and tall vertical
+        // overlays (e.g. the interrogation meter) centered so their attached prompt boxes, buttons and endcaps
+        // stay aligned with them. Ignore additive screen-space effects (sun/streetlight flares) so rotating the
+        // camera past a flare never snaps the HUD back to center.
         const bool additive = SimpleState(s, kMBlendEnable) && SimpleState(s, kMDestBlend) == 1;
         if (!additive &&
             (((hi - lo) > float(guest_w_) * 0.55f && (y_hi - y_lo) > float(guest_h_) * 0.35f) ||
+             ((hi - lo) >= float(guest_w_) * 0.15f && (y_hi - y_lo) > float(guest_h_) * 0.35f &&
+              y_hi > float(guest_h_) * 0.45f) ||
              ((y_hi - y_lo) > float(guest_h_) * 0.22f && (hi - lo) < float(guest_w_) * 0.20f &&
               lo >= float(guest_w_) * 0.04f && hi <= float(guest_w_) * 0.65f && y_lo < float(guest_h_) * 0.50f &&
               y_hi > float(guest_h_) * 0.35f)))
@@ -6109,12 +6113,39 @@ uint8_t* D3D12Backend::UploadVertexConstants(const State& s) {
 
 bool D3D12Backend::UploadConstants(const State& s, const DrawShaders& sh, const PsoKey& k, const DrawTextures& stages,
                                    GuestExtent size, DrawConstants& c) {
-    // the extension edits the uploaded copy, so its draws always get their own
-    bool same = !ext_ && last_vsc_gpu_ &&
+    // The cloud layer (programmable alpha-blended 3D quadlist with world ambient c[186] < 1) does not
+    // upload c[181/183/185] (directional light intensities) and inherits whatever the preceding draw left:
+    // lit world geometry leaves the real sun/sky lights, whereas an unlit prop (vs B0000281) zeroes them
+    // out, making the sky flicker dark/bright as unlit props enter/leave the frustum. Latch the frame's
+    // world directional light intensities and restore them when clobbered to zero.
+    if (sh.prog && (k.wmask & 7u) != 0 && k.zwrite && s.vsc[186][0] < 0.99f &&
+        (s.vsc[181][0] + s.vsc[183][0] + s.vsc[185][0]) > 1e-4f) {
+        sky_lights_frame_ = frame_;
+        sky_light_c_[0] = s.vsc[181];
+        sky_light_c_[1] = s.vsc[183];
+        sky_light_c_[2] = s.vsc[185];
+    }
+    const bool patch_sky_lights =
+        sh.prog && k.blend == 1 && k.src == 0x302u && k.dst == 0x303u && !k.zwrite && k.zen && (k.wmask & 7u) != 0 &&
+        stages.res[0] != nullptr && s.vsc[186][0] < 0.99f &&
+        s.vsc[181][0] == 0.0f && s.vsc[183][0] == 0.0f && s.vsc[185][0] == 0.0f &&
+        sky_lights_frame_ == frame_;
+    // the extension (or sky-light restore) edits the uploaded copy, so its draws always get their own
+    bool same = !ext_ && !patch_sky_lights && last_vsc_gpu_ &&
                 (s.vsc_serial ? s.vsc_serial == last_vsc_serial_
                               : !last_vsc_serial_ && !std::memcmp(last_vsc_.data(), s.vsc.data(), sizeof(s.vsc)));
     uint8_t* vsc = same ? nullptr : UploadVertexConstants(s);
     if (!same && !vsc) return false;
+    if (patch_sky_lights) {
+        auto* regs = reinterpret_cast<std::array<float, 4>*>(vsc);
+        regs[181] = sky_light_c_[0];
+        regs[183] = sky_light_c_[1];
+        regs[185] = sky_light_c_[2];
+        // Keep last_vsc_gpu_ intact for this draw's root CBV bind, but invalidate the cache match
+        // so the next draw uploads its own unpatched copy.
+        last_vsc_serial_ = ~0ull;
+        last_vsc_[181][0] = -1.0f;
+    }
     FillSurfaceConstants(s, size, c);
     if (k.a2c) c.misc[0] *= 0.5f;  // coverage fades the edge out; the test only drops what is nearly clear
     // points: host pixels per console pixel, also keeps them off the far edge pull out of screen passes
