@@ -606,6 +606,19 @@ X86_FUNC(sub_000FD220) {
 X86_EXTERN_FUNC(__imp__sub_000FC910);
 X86_FUNC(sub_000FC910) {
     const uint32_t queue = X86_MEM32(ctx.esp + 4);
+    // CICabbieCtrl's pickupFare state has one rule. At its original period of
+    // 20 ticks a cab at 7 m/s can cross the entire 4 m diameter between polls.
+    // Change the live state queue only, leaving the global rules and shared
+    // script data alone. FC7F0 schedules the first poll separately from the
+    // repeat period, both relative to the queue's 24.8 clock.
+    if (queue == ctx.ecx + 0x4A8 && X86_MEM32(ctx.ecx + kScriptState) == guest::Crc32("pickupFare")) {
+        const uint32_t rule = X86_MEM32(queue);
+        if (X86_MEM32(rule) == queue + 8 && X86_MEM32(rule + 0x0C) == 20 &&
+            HasState(base, ctx.ecx, guest::Crc32("PickupFareWait"))) {
+            X86_MEM32(rule + 0x0C) = 1;
+            X86_MEM32(rule + 0x10) = X86_MEM32(queue + 0x10);
+        }
+    }
     if (fast_gameplay && queue && mem::IsCommitted(queue + 0x13)) {
         float world_step = 0.0f;
         std::memcpy(&world_step, base + kWorldStep, sizeof(world_step));
