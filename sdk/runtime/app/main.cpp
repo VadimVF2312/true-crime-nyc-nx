@@ -136,6 +136,45 @@ void WriteGuestCrashPages(kernel::Thread& thread, EXCEPTION_POINTERS* e) {
     }
     const uint32_t esp_page = thread.ctx->esp & ~0xFFFu;
     if (esp_page >= 0x20000) dump(L"-stack.bin", esp_page - 0x20000u, 0x21000u);
+    // A guest indirect-call trap is a host breakpoint, so it has no AV address.
+    // Keep the character inventory, the list nodes and the item whose callback failed.
+    // The stack alone only contains the guest pointers, not their contents.
+    const auto& ctx = *thread.ctx;
+    if (r->ExceptionCode == EXCEPTION_BREAKPOINT && mem::IsCommitted(ctx.esp) &&
+        mem::IsCommitted(ctx.esp + 3u)) {
+        const uint32_t ret = kernel::R32(ctx.esp);
+        if (ret == 0x1A0189 || ret == 0x1A01C2 || ret == 0x1A01F8) {
+            auto capture = [&](const wchar_t* label, uint32_t address) {
+                const uint32_t page = address & ~0xFFFu;
+                if (page < 0x10000u || page >= 0x7FFFE000u) return;
+                wchar_t suffix[64];
+                swprintf(suffix, 64, L"-%ls-%08X.bin", label, page - 0x1000u);
+                dump(suffix, page - 0x1000u, 0x3000u);
+            };
+            capture(L"inventory", ctx.edi);
+            capture(L"item", ctx.esi);
+            const uint32_t head = ctx.edi + (ret == 0x1A0189 ? 8u : ret == 0x1A01C2 ? 0x18u : 0x28u);
+            if (mem::IsCommitted(head) && mem::IsCommitted(head + 3u)) {
+                uint32_t node = kernel::R32(head);
+                capture(L"inventory-list-head", node);
+                // The node that supplied ESI can live in a different pool page from the head.
+                for (unsigned i = 0; i < 256 && node >= 0x10000u && node < 0x7FFFFFF4u; ++i) {
+                    if (!mem::IsCommitted(node) || !mem::IsCommitted(node + 11u)) break;
+                    const uint32_t next = kernel::R32(node);
+                    if (!next) {
+                        capture(L"inventory-list-tail", node);
+                        break;
+                    }
+                    if (kernel::R32(node + 8u) == ctx.esi) {
+                        capture(L"inventory-list-item", node);
+                        break;
+                    }
+                    node = next;
+                }
+            }
+            dump(L"-inventory-node-pool.bin", 0x41DC90u, 0x10u);
+        }
+    }
     // The flare pass reads its screen-space origin at 0x370000; the scene object is 0x36FE80.
     dump(L"-flareorigin.bin", 0x36FE80u, 0x200u);
     if (mem::IsCommitted(0x37F8FCu)) {

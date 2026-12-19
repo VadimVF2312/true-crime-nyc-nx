@@ -34,7 +34,13 @@ if(BUILD_TESTING)
         "${TCNYC_REPO}/sdk/runtime/kernel/memory.cpp"
         "${TCNYC_REPO}/sdk/runtime/core/log.cpp")
     add_test(NAME scene_nodes COMMAND tcnyc_scene_nodes_test)
-    foreach(test_target tcnyc_traffic_models_test tcnyc_scene_nodes_test)
+
+    add_executable(tcnyc_pool_lifetime_test "${TCNYC_REPO}/tests/pool_lifetime.cpp"
+        "${TCNYC_REPO}/src/game/pool_lifetime.cpp"
+        "${TCNYC_REPO}/sdk/runtime/kernel/memory.cpp"
+        "${TCNYC_REPO}/sdk/runtime/core/log.cpp")
+    add_test(NAME pool_lifetime COMMAND tcnyc_pool_lifetime_test)
+    foreach(test_target tcnyc_traffic_models_test tcnyc_scene_nodes_test tcnyc_pool_lifetime_test)
         target_include_directories(${test_target} PRIVATE "${TCNYC_REPO}/src/game" "${TCNYC_REPO}/sdk/runtime")
         target_compile_definitions(${test_target} PRIVATE
             TCNYC_PAL=$<BOOL:${TCNYC_PAL}> TCNYC_PAL_EU=$<BOOL:${TCNYC_PAL_EU}> TCNYC_PAL_DE=$<BOOL:${TCNYC_PAL_DE}>)

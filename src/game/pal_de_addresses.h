@@ -241,6 +241,8 @@ constexpr uint32_t TC_ADDR(uint32_t usa) {
         case 0x0021EC00u: return 0x0021ECB0u;  // Object::GetPos
         case 0x0013983Eu: return 0x00139CDEu;  // sub_0021C800 return in scene translucent pass
         case 0x00139844u: return 0x00139CE4u;  // sub_001B8720 return in scene translucent pass
+        case 0x003F4F8Cu: return 0x003F52DCu;  // global tick counter (sub_0023C310)
+        case 0x00420490u: return 0x004207E0u;  // frame timing history block (sub_0023C310)
         default: return usa;
     }
 }
@@ -696,7 +698,39 @@ constexpr uint32_t TC_ADDR(uint32_t usa) {
 #define __imp__sub_0022C1D0 __imp__sub_0022C1D0
 #define sub_00244A90 sub_00244B10
 #define __imp__sub_00244A90 __imp__sub_00244B10
-#define sub_0022C1D0 sub_0022C1D0
-#define __imp__sub_0022C1D0 __imp__sub_0022C1D0
-#define sub_00244A90 sub_00244B10
-#define __imp__sub_00244A90 __imp__sub_00244B10
+#define sub_002101D0 sub_00210280
+#define __imp__sub_002101D0 __imp__sub_00210280
+#define sub_00210330 sub_002103E0
+#define __imp__sub_00210330 __imp__sub_002103E0
+#define sub_0020CCF0 sub_0020CDA0
+#define __imp__sub_0020CCF0 __imp__sub_0020CDA0
+#define sub_0021C920 sub_0021C9D0
+#define __imp__sub_0021C920 __imp__sub_0021C9D0
+#define sub_001365E0 sub_00136A80
+#define __imp__sub_001365E0 __imp__sub_00136A80
+#define sub_0021C380 sub_0021C430
+#define __imp__sub_0021C380 __imp__sub_0021C430
+#define sub_0021C650 sub_0021C700
+#define __imp__sub_0021C650 __imp__sub_0021C700
+#define sub_00228B00 sub_00228B00
+#define __imp__sub_00228B00 __imp__sub_00228B00
+#define sub_00228B20 sub_00228B20
+#define __imp__sub_00228B20 __imp__sub_00228B20
+#define sub_00228C90 sub_00228C90
+#define __imp__sub_00228C90 __imp__sub_00228C90
+#define sub_0021EAF0 sub_0021EBA0
+#define __imp__sub_0021EAF0 __imp__sub_0021EBA0
+#define sub_0021FCC0 sub_0021FD70
+#define __imp__sub_0021FCC0 __imp__sub_0021FD70
+#define sub_0021FD20 sub_0021FDD0
+#define __imp__sub_0021FD20 __imp__sub_0021FDD0
+#define sub_001DCFA0 sub_001DD280
+#define __imp__sub_001DCFA0 __imp__sub_001DD280
+#define sub_0023C150 sub_0023C150
+#define __imp__sub_0023C150 __imp__sub_0023C150
+#define sub_0023C310 sub_0023C310
+#define __imp__sub_0023C310 __imp__sub_0023C310
+#define sub_00243060 sub_002430E0
+#define __imp__sub_00243060 __imp__sub_002430E0
+#define sub_00268A85 sub_00268C65
+#define __imp__sub_00268A85 __imp__sub_00268C65

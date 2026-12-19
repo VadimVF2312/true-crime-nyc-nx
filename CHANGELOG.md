@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.4 (2026-12-19)
+
+### Stability & Memory Lifetime (All Regions)
+
+- **Fixed long-session 12-byte slab pool (`0x41DC90`) double-free crash.** Fixed four original Xbox engine bugs that could decrement a 12-byte slab's `used_count` an extra time and prematurely `RtlFreeHeap` a slab still holding live entity/inventory list nodes (manifesting hours into a session as a corrupted `Comp8F0` weapon inventory node during world teardown):
+  - **Animation blend layer aliasing (`sub_002101D0` / `sub_00210330`):** Swap `TrackState` payloads (preserving `next` links) when removing a middle blend layer instead of shallow-copying the next layer onto it while leaving both layers linked with the same owned tracks pointer.
+  - **Dangling `TrackState` buffer pointer (`sub_0020CCF0`):** Clear the freed tracks pointer (`+0x04`) and capacity (`+0x09`) after freeing the sub-track array.
+  - **LOD chain self-loop double-free (`sub_0021C920`):** Skip freeing self-loop sentinels (`old_next == cur`) on subsequent LOD levels and stop advancing when `new_next == 0`.
+  - **Stale list iterators & unlink-after-callback (`sub_0023C310`, `sub_001DCFA0`, `sub_0023C150`, `sub_0021FCC0`, `sub_0021FD20`):** Advance active list iterators whenever a node is unlinked mid-traversal (such as cutscene/interior pedestrian removal, hazard triggers, camera reordering, or child destruction) and unlink nodes before invoking callbacks or destructors.
+- **Improved Windows crash dump diagnostics.** Capture guest inventory, list-node, and `0x41DC90` pool pages on `0x1A0150` indirect-call breakpoint traps in `WriteGuestCrashPages`.
+
+### Gameplay
+
+- **Fixed Taxi Driver fare pickup detection.** Poll `CICabbieCtrl`'s `pickupFare` rule every script tick instead of every 20 ticks so cabs moving at normal street speed do not pass through the 4 m pickup radius between checks.
+
 ## 1.0.3 (2026-12-15)
 
 ### Graphics & HUD Fixes (Direct3D 12 & Vulkan)
