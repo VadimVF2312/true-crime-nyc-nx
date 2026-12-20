@@ -76,6 +76,7 @@ void PlayerFrame(X86Context &ctx);    // once a frame, from OnFrame
 // requests from the menu, applied on the game thread at the next frame
 void RequestMission(int case_index, int mission_index);
 void RequestClock(int hour, int minute);
+void RequestCabbieTaxi(); // arm Cabbie's Taxi Driver task, activate his cab & teleport next to it
 
 // street races: the StreetRacing case's missions; the race index is the mission index
 std::vector<Mission> StreetRaces();

@@ -59,6 +59,14 @@ void MissionsTab() {
     int current_case = -1, current_mission = -1;
     CurrentMission(current_case, current_mission);
     if (!gameplay) ImGui::TextColored({1.0f, 0.7f, 0.3f, 1.0f}, "Load a save first: jumps only work in gameplay.");
+    ImGui::BeginDisabled(!gameplay);
+    if (ImGui::Button("Go to Cabbie's cab (Taxi Driver)")) {
+        RequestCabbieTaxi();
+        Close();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::TextDisabled("(free roam: warps to cab for intro cutscene)");
     ImGui::SetNextItemWidth(-1);
     ImGui::InputTextWithHint("##filter", "Filter (title or ID, e.g. Vertigo, BC2, Race)", g_filter, sizeof(g_filter));
     ImGui::BeginChild("missions", {0, 0}, ImGuiChildFlags_Borders);

@@ -23,8 +23,10 @@
 #endif
 
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <unordered_map>
 
 #include "game/game_addresses.h"
@@ -65,8 +67,24 @@ constexpr uint32_t kStartStreetRace = TC_ADDR(0x1A6870); // cdecl void(int race)
 constexpr uint32_t kPlayer = TC_ADDR(0x37D284);
 constexpr uint32_t kPlayerControlled = 0x28;  // what the player controls; a vehicle when +0x18 == 2
 constexpr uint32_t kRacingCase = 0xB98649DA;  // CRC-32 of "StreetRacing"
+// CI informants: tasks[3][5] at game+0x69C (ci 0 King, 1 Madam, 2 Cabbie; task 0 of Cabbie is
+// CabbieTaxiDriver -> Cabby_Task1.cin). ci_mgr = *(game+0x1A4); ci_mgr->0xD97A0(2) places the
+// Cabbie's blip and creates his cab spawner at the act's world marker (ci_mgr->0xCF490()).
+constexpr uint32_t kGameCiMgr = 0x1A4;
+constexpr uint32_t kGameCiIntroFlag = 0x697;
+constexpr uint32_t kGameCiTasks = 0x69C;
+constexpr uint32_t kCabbiePointId = TC_ADDR(0xCF490);
+constexpr uint32_t kSpawnCICrib = TC_ADDR(0xD97A0);
+constexpr uint32_t kStreamAtPos = TC_ADDR(0x148030);
+constexpr uint32_t kPhysicalRoot = TC_ADDR(0x187DE0);
+constexpr uint32_t kSendMsg = TC_ADDR(0x21ED60);
+constexpr uint32_t kFindWorldObj = TC_ADDR(0x21FB20);
+constexpr uint32_t kWorldMgr = TC_ADDR(0x37F610);
+constexpr uint32_t kWorldObjTable1 = TC_ADDR(0x37F644);
+constexpr uint32_t kWorldObjTable2 = TC_ADDR(0x37F674);
 
 std::atomic<int> g_request_case{-1}, g_request_mission{-1}, g_request_clock{-1}, g_request_race{-1};
+std::atomic<bool> g_request_cabbie_taxi{false};
 
 const char *Env(const char *name) {
     const char *v = std::getenv(name);
@@ -137,6 +155,57 @@ void ApplyRace(X86Context &ctx, int race) {
     LOGR("dev: start street race %d (%s), player %s", race, dev::RaceName(race).c_str(),
          dev::PlayerInVehicle() ? "in a vehicle" : "on foot");
     kernel::CallGuest(ctx, kStartStreetRace, {uint32_t(race)});
+}
+
+void ApplyCabbieTaxi(X86Context &ctx, uint32_t game) {
+    if (!dev::InGameplay()) {
+        LOGR("dev: cabbie taxi teleport ignored, not in gameplay yet");
+        return;
+    }
+    const uint32_t ci_mgr = kernel::R32(game + kGameCiMgr);
+    const uint32_t player = mem::IsCommitted(kPlayer) ? kernel::R32(kPlayer) : 0;
+    if (!ci_mgr || !player || !mem::IsCommitted(ci_mgr) || !mem::IsCommitted(player + 0x80)) {
+        LOGR("dev: cabbie taxi teleport ignored, CI manager or player not ready");
+        return;
+    }
+    // Verify the Cabbie's spawn marker exists in the current scene (Manhattan free roam)
+    // before invoking 0xD97A0(2), which dereferences the marker without a null check.
+    const uint32_t point_id = CallMethod(ctx, kCabbiePointId, ci_mgr, {});
+    uint32_t marker = CallMethod(ctx, kFindWorldObj, kWorldObjTable1, {point_id});
+    if (!marker) marker = CallMethod(ctx, kFindWorldObj, kWorldObjTable2, {point_id});
+    if (!marker || !mem::IsCommitted(marker + 0x80)) {
+        LOGR("dev: cabbie spawn point %08X not in current scene (must be in Manhattan free roam)", point_id);
+        return;
+    }
+    // Arm Cabbie (ci = 2): task 0 (CabbieTaxiDriver) = 1 (available), tasks 1..4 = 0 (locked)
+    // so 0xCF710(2) always selects task 0 -> Cabby_Task1.cin -> CabbieTaxiDriver.
+    kernel::G<uint8_t>(game + kGameCiIntroFlag) = 0;
+    kernel::W32(game + kGameCiTasks + 10 * 4, 1);
+    for (uint32_t slot = 11; slot < 15; ++slot) kernel::W32(game + kGameCiTasks + slot * 4, 0);
+    // Place the Cabbie blip and ensure the Cabbie cab spawner object is active.
+    CallMethod(ctx, kSpawnCICrib, ci_mgr, {2});
+
+    // Teleport Marcus (or his vehicle) ~8 m (2.5 Lux) in front of the Cabbie's parked cab
+    // along the street direction so entering the cab triggers Cabby_Task1.cin naturally.
+    float fwd[4], pos[4];
+    std::memcpy(fwd, kernel::HostPtr(marker + 0x60), sizeof(fwd));
+    std::memcpy(pos, kernel::HostPtr(marker + 0x70), sizeof(pos));
+    const float len = std::sqrt(fwd[0] * fwd[0] + fwd[2] * fwd[2]);
+    const float dx = len > 1e-4f ? (fwd[0] / len) * 2.5f : 2.5f;
+    const float dz = len > 1e-4f ? (fwd[2] / len) * 2.5f : 0.0f;
+    const float dst[4] = {pos[0] + dx, pos[1] + 0.3f, pos[2] + dz, 1.0f};
+
+    uint32_t target = kernel::CallGuest(ctx, kPhysicalRoot, {player});
+    if (!target || !mem::IsCommitted(target + 0x80)) target = player;
+    std::memcpy(kernel::HostPtr(target + 0x70), dst, sizeof(dst));
+    CallMethod(ctx, kSendMsg, target, {0x18, 0});
+
+    static const uint32_t stream_pos = mem::AllocSystem(16, 16);
+    std::memcpy(kernel::HostPtr(stream_pos), dst, sizeof(dst));
+    for (int i = 0; i < 8; ++i) CallMethod(ctx, kStreamAtPos, kWorldMgr, {stream_pos});
+
+    LOGR("dev: armed Cabbie Taxi Driver and warped to cab at (%.2f, %.2f, %.2f) [marker %08X]",
+         dst[0], dst[1], dst[2], point_id);
 }
 
 // XBE_DEV_RACE: a race number (1-11) or a StreetRacing mission name; -1 if not found
@@ -309,6 +378,8 @@ bool PlayerInVehicle() {
 
 void RequestRace(int race) { g_request_race.store(race); }
 
+void RequestCabbieTaxi() { g_request_cabbie_taxi.store(true); }
+
 void OnFrame(X86Context &ctx) {
     ScriptsFrame();
     const uint32_t game = GameObject();
@@ -327,6 +398,7 @@ void OnFrame(X86Context &ctx) {
     if (race >= 0) {
         if (CanStartRace()) ApplyRace(ctx, race);
     }
+    if (g_request_cabbie_taxi.exchange(false)) ApplyCabbieTaxi(ctx, game);
     EnvironmentActions(ctx, game);
     if (InGameplay()) {
         PlayerFrame(ctx);

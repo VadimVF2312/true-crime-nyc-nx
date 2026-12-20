@@ -377,3 +377,29 @@ X86_FUNC(sub_0013F090) {
     }
     __imp__sub_0013F090(ctx, base);
 }
+
+// Cloud layers (0x386790 / 0x39E080, drawn via 0x150010 -> sub_0014FF10) emit world-space spherical
+// vertex normals and set mat.flags |= 0x80 (lit), but only upload the WVP matrix via 0x243EF0 without
+// uploading world-space directional lights and ambient (c[180..186]). Because 0x150010 drains
+// translucent bucket 0xFF immediately beforehand (pedestrian hair / unlit sprites), the clouds inherit
+// stale object-space light directions (L0/L1/L2) and possibly zeroed light intensities (i0/i1/i2), and
+// layer 2 inherits ambient = 1 from layer 1's 0x248450 material reset — causing the cloud layer to
+// flicker bright/dark as pedestrians or unlit sprites rotate or enter/leave the frustum. Upload the
+// renderer's world-space directional lights and ambient (flags=0x40 keeps fog off) before each layer.
+X86_EXTERN_FUNC(__imp__sub_0014FF10);
+X86_EXTERN_FUNC(sub_00245E10);
+X86_FUNC(sub_0014FF10) {
+    if (mem::IsCommitted(ctx.esp + 4u)) {
+        const uint32_t renderer = X86_MEM32(ctx.esp + 4u);
+        if (renderer && mem::IsCommitted(renderer + 0x730u)) {
+            const X86Context saved = ctx;
+            X86_PUSH32(0x40u);            // bit 6 disables fog; lights enabled
+            X86_PUSH32(renderer + 0xD0u); // world-to-camera matrix -> world-space lights
+            X86_PUSH32(0u);
+            ctx.ecx = renderer;
+            sub_00245E10(ctx, base);
+            ctx = saved;
+        }
+    }
+    __imp__sub_0014FF10(ctx, base);
+}

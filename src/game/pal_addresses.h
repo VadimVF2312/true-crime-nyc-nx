@@ -245,6 +245,20 @@ constexpr uint32_t TC_ADDR(uint32_t usa) {
         case 0x00139844u: return 0x0013A0D4u;  // sub_001B8720 return in scene translucent pass
         case 0x003F4F8Cu: return 0x003F585Cu;  // global tick counter (sub_0023C310)
         case 0x00420490u: return 0x00420D60u;  // frame timing history block (sub_0023C310)
+        case 0x000CF490u: return 0x000CF980u;  // Cabbie CI spawn point hash
+        case 0x000D97A0u: return 0x000D9D50u;  // CI crib / Cabbie cab spawner
+        case 0x00148030u: return 0x00148720u;  // world streamer step at position
+        case 0x00187DE0u: return 0x001884C0u;  // object physical root (vehicle or actor)
+        case 0x0021ED60u: return 0x0021F480u;  // object message dispatch
+        case 0x0021FB20u: return 0x00220240u;  // world object lookup by id
+        case 0x0037F610u: return 0x0037FEE0u;  // world manager
+        case 0x0037F644u: return 0x0037FF14u;  // world object table 1
+        case 0x0037F674u: return 0x0037FF44u;  // world object table 2
+        case 0x002E4158u: return 0x002E4918u;  // on-foot camera target ramp step
+        case 0x00348B60u: return 0x00349420u;  // on-foot camera pitch reset last pos
+        case 0x00348B70u: return 0x00349430u;  // on-foot camera pitch reset flags
+        case 0x00348BE4u: return 0x003494A4u;  // on-foot camera auto-align blend rate
+        case 0x00348C64u: return 0x00349524u;  // on-foot camera idle-align blend rate
         default: return usa;
     }
 }
@@ -733,3 +747,25 @@ constexpr uint32_t TC_ADDR(uint32_t usa) {
 #define __imp__sub_00243060 __imp__sub_002436F0
 #define sub_00268A85 sub_002691B5
 #define __imp__sub_00268A85 __imp__sub_002691B5
+#define sub_000201C0 sub_00020200
+#define __imp__sub_000201C0 __imp__sub_00020200
+#define sub_000214B0 sub_000214F0
+#define __imp__sub_000214B0 __imp__sub_000214F0
+#define sub_00022970 sub_000229B0
+#define __imp__sub_00022970 __imp__sub_000229B0
+#define sub_00022E90 sub_00022ED0
+#define __imp__sub_00022E90 __imp__sub_00022ED0
+#define sub_00028C50 sub_00028C90
+#define __imp__sub_00028C50 __imp__sub_00028C90
+#define sub_000DCC00 sub_000DD2A0
+#define __imp__sub_000DCC00 __imp__sub_000DD2A0
+#define sub_000E03A0 sub_000E09E0
+#define __imp__sub_000E03A0 __imp__sub_000E09E0
+#define sub_000E37C0 sub_000E3E00
+#define __imp__sub_000E37C0 __imp__sub_000E3E00
+#define sub_0014FF10 sub_00150600
+#define __imp__sub_0014FF10 __imp__sub_00150600
+#define sub_00245E10 sub_002464C0
+#define __imp__sub_00245E10 __imp__sub_002464C0
+#define sub_001A2BB0 sub_001AD280
+#define __imp__sub_001A2BB0 __imp__sub_001AD280

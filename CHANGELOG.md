@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.5 (2026-12-20)
+
+### Graphics & Rendering (All Regions, Direct3D 12 & Vulkan)
+
+- **Root fix for flickering sky/cloud layers.** The original Xbox cloud renderer (`sub_0014FF10`, called immediately after translucent bucket `0xFF`) emitted 3D world-space spherical cloud normals and marked its material lit (`mat.flags |= 0x80`), yet only uploaded the WVP matrix without uploading world-space directional lights or ambient (`c[180..186]`). As a result, the clouds inherited stale pedestrian head-space light directions (`L0/L1/L2`) and either lit or zeroed intensities (`i0/i1/i2`) from preceding translucent draws (and layer 2 inherited `ambient = 1` from layer 1's material reset), causing the cloud layer to flicker bright and dark as pedestrians or unlit sprites rotated or entered/left view. Fixed at the guest cloud renderer by uploading the renderer's world-space directional lights and ambient (`sub_00245E10` with `flags = 0x40` to keep fog off) before each cloud layer across US NTSC, PAL, PAL-EU, and PAL-DE, and removed the superseded partial GPU-side workaround from the Direct3D 12 and Vulkan backends.
+
+### Gameplay & 60 FPS Timing (All Regions)
+
+- **Fixed Taxi Driver (`CabbieTaxiDriver`) fare pickup lockups.** Each fare's one-shot `"hailCab"` query (200 m radius) could fire while the controller was still in `start`, `DriveFare`, or `DropoffFare` — dropping the query permanently — and `DropoffFare` never cleared `currFare` after a drop-off, leaving later fares impossible to pick up. Kept `currFare` synchronized to the closest valid unpicked-up fare while `CabbieTaxiDriverCtrl` is in `pickupFare`.
+- **60 FPS on-foot camera & jump/vault timing fixes (including *Sour Candy*).** Fixed eight remaining tick-rate-dependent routines so rooftop platforming, hurdles, and chase cameras behave identically to 30 FPS across US NTSC, PAL, PAL-EU, and PAL-DE:
+  - Paced `JumpAction::Update` (`sub_000E03A0`) and `DiveAction::Update` (`sub_000E37C0`) jump-cooldown decrements to 30 Hz.
+  - Scaled pre-takeoff hurdle/vault alignment pull (`sub_000DCC00`) by `world_step` so total XZ convergence matches 30 FPS instead of over-pulling at 60 FPS.
+  - Scaled on-foot camera auto-align / yaw smoothing (`sub_00022E90`), obstruction hold timer (`sub_00028C50`), distance spring (`sub_00022970`, fixing 2× double-scaling), pitch-recenter movement threshold (`sub_000214B0`), and target-transition ramp step (`sub_000201C0`) to match 30 FPS behavior.
+
 ## 1.0.4 (2026-12-19)
 
 ### Stability & Memory Lifetime (All Regions)

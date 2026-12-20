@@ -50,6 +50,11 @@ namespace {
 constexpr uint32_t kRandomState = TC_ADDR(0x3376C8); // 8 bytes
 constexpr uint32_t kSimTicks = TC_ADDR(0x363D0C);
 constexpr uint32_t kWorldStep = TC_ADDR(0x37F630);
+constexpr uint32_t kCamTargetRampStep = TC_ADDR(0x2E4158);
+constexpr uint32_t kCamPitchResetPos = TC_ADDR(0x348B60);
+constexpr uint32_t kCamPitchResetFlags = TC_ADDR(0x348B70);
+constexpr uint32_t kCamAutoAlignRate = TC_ADDR(0x348BE4);
+constexpr uint32_t kCamIdleAlignRate = TC_ADDR(0x348C64);
 constexpr uint32_t kLastVblank = TC_ADDR(0x363D38);
 constexpr uint32_t kVblank = TC_ADDR(0x420468);
 constexpr uint32_t kAudioClockMode = TC_ADDR(0x360E0C);
@@ -596,6 +601,79 @@ X86_FUNC(sub_000FD220) {
 }
 #endif
 
+// Script object-reference slot assignment (0x1A2BB0, thiscall ecx = slot, arg = obj):
+// maintains the intrusive 0-based uint16_t refcount at [obj + 0x1A], releasing the
+// previous object (and freeing [old + 0x2C] on underflow) and incrementing the new one.
+X86_EXTERN_FUNC(sub_001A2BB0);
+
+namespace {
+bool ValidScriptObject(uint8_t *base, uint32_t obj) {
+    return obj != 0 && mem::IsCommitted(obj + 0x7Fu) && int32_t(X86_MEM32(obj + 0x14u)) >= 0;
+}
+
+bool ObjectWorldPos(uint8_t *base, uint32_t obj, float &x, float &y, float &z) {
+    if (!ValidScriptObject(base, obj)) return false;
+    x = X86_MEMF32(obj + 0x70u);
+    y = X86_MEMF32(obj + 0x74u);
+    z = X86_MEMF32(obj + 0x78u);
+    uint32_t parent = X86_MEM32(obj + 0x28u);
+    for (int depth = 0; parent != 0 && depth < 16; ++depth) {
+        if (!mem::IsCommitted(parent + 0x7Fu)) return false;
+        const float nx = X86_MEMF32(parent + 0x40u) * x + X86_MEMF32(parent + 0x50u) * y +
+                         X86_MEMF32(parent + 0x60u) * z + X86_MEMF32(parent + 0x70u);
+        const float ny = X86_MEMF32(parent + 0x44u) * x + X86_MEMF32(parent + 0x54u) * y +
+                         X86_MEMF32(parent + 0x64u) * z + X86_MEMF32(parent + 0x74u);
+        const float nz = X86_MEMF32(parent + 0x48u) * x + X86_MEMF32(parent + 0x58u) * y +
+                         X86_MEMF32(parent + 0x68u) * z + X86_MEMF32(parent + 0x78u);
+        x = nx;
+        y = ny;
+        z = nz;
+        parent = X86_MEM32(parent + 0x28u);
+    }
+    return true;
+}
+
+// CabbieTaxiDriverCtrl's pickupFare.Pickup rule only checks currFare, which is
+// only assigned by pickupFare's OnQuery("hailCab") handler. Each fare sends
+// "hailCab" once ever from positionMe (200 m radius, period 60): Fare 1 starts
+// 124 m from the courthouse and can fire while the controller is still in
+// start (InCab, period 60), any fare passed within 200 m during DriveFare or
+// DropoffFare drops its one-shot query, and DropoffFare never clears currFare
+// after drop-off. Keep currFare pointed at the closest valid unpicked-up fare
+// (by glow placeholder distance to cabbieCar) while in pickupFare.
+void UpdateTaxiPickupTarget(X86Context &ctx, uint8_t *base, uint32_t script) {
+    const uint32_t fp = script + 0x1Cu;
+    if (!mem::IsCommitted(fp + 0x4Bu)) return;
+    float cx = 0.0f, cy = 0.0f, cz = 0.0f;
+    if (!ObjectWorldPos(base, X86_MEM32(fp + 0x04u), cx, cy, cz)) return;
+    uint32_t best_fare = 0;
+    float best_d2 = 0.0f;
+    for (uint32_t i = 0; i < 4; ++i) {
+        if (X86_MEM32(fp + 0x3Cu + i * 4u) != 0) continue; // bPickedUp1..4
+        const uint32_t fare = X86_MEM32(fp + 0x0Cu + i * 4u); // fare1..4
+        const uint32_t glow = X86_MEM32(fp + 0x1Cu + i * 4u); // glow1..4
+        float gx = 0.0f, gy = 0.0f, gz = 0.0f;
+        if (!ValidScriptObject(base, fare) || !ObjectWorldPos(base, glow, gx, gy, gz)) continue;
+        const float dx = cx - gx;
+        const float dy = cy - gy;
+        const float dz = cz - gz;
+        const float d2 = dx * dx + dy * dy + dz * dz;
+        if (!best_fare || d2 < best_d2) {
+            best_fare = fare;
+            best_d2 = d2;
+        }
+    }
+    const uint32_t slot = fp + 0x30u; // currFare
+    if (X86_MEM32(slot) == best_fare) return;
+    const X86Context saved = ctx;
+    X86_PUSH32(best_fare);
+    X86_PUSH32(0u);
+    ctx.ecx = slot;
+    sub_001A2BB0(ctx, base);
+    ctx = saved;
+}
+} // namespace
+
 // The script rule scheduler (0xFC910) advances its 24.8 fixed-point clock
 // [queue+0x10] by a fixed +0x100 per call, ignoring world_step ([0x37F630]).
 // Scripted NPCs update in Pass 2 (flags & 0x04), so at 60 FPS (world_step = 1.0
@@ -611,10 +689,12 @@ X86_FUNC(sub_000FC910) {
     // Change the live state queue only, leaving the global rules and shared
     // script data alone. FC7F0 schedules the first poll separately from the
     // repeat period, both relative to the queue's 24.8 clock.
-    if (queue == ctx.ecx + 0x4A8 && X86_MEM32(ctx.ecx + kScriptState) == guest::Crc32("pickupFare")) {
+    if (queue == ctx.ecx + 0x4A8 && X86_MEM32(ctx.ecx + kScriptState) == guest::Crc32("pickupFare") &&
+        HasState(base, ctx.ecx, guest::Crc32("PickupFareWait"))) {
+        UpdateTaxiPickupTarget(ctx, base, ctx.ecx);
         const uint32_t rule = X86_MEM32(queue);
-        if (X86_MEM32(rule) == queue + 8 && X86_MEM32(rule + 0x0C) == 20 &&
-            HasState(base, ctx.ecx, guest::Crc32("PickupFareWait"))) {
+        if (rule && mem::IsCommitted(rule + 0x13u) && X86_MEM32(rule) == queue + 8 &&
+            X86_MEM32(rule + 0x0C) == 20) {
             X86_MEM32(rule + 0x0C) = 1;
             X86_MEM32(rule + 0x10) = X86_MEM32(queue + 0x10);
         }
@@ -645,6 +725,191 @@ X86_FUNC(sub_00195400) {
         }
     }
     __imp__sub_00195400(ctx, base);
+}
+
+namespace {
+float ScalePerTickBlend(float blend, float world_step) {
+    if (blend <= 0.0f || blend >= 1.0f) return blend;
+    return 1.0f - std::pow(1.0f - blend, world_step * 0.5f);
+}
+
+uint32_t ActionMovementController(uint8_t *base, uint32_t action) {
+    if (!action || !mem::IsCommitted(action + 0x1Fu)) return 0;
+    const uint32_t owner = X86_MEM32(action + 0x1Cu);
+    if (!owner || !mem::IsCommitted(owner + 0x1Fu)) return 0;
+    const uint32_t actor = X86_MEM32(owner + 0x1Cu);
+    if (!actor || !mem::IsCommitted(actor + 0xAFu)) return 0;
+    const uint32_t mov_ctrl = X86_MEM32(actor + 0xACu);
+    return mov_ctrl && mem::IsCommitted(mov_ctrl + 0x0Bu) ? mov_ctrl : 0;
+}
+
+template <typename Fn>
+void RunActionWithPacedJumpCooldown(X86Context &ctx, uint8_t *base, Fn original) {
+    const uint32_t action = ctx.ecx;
+    uint32_t mov_ctrl = 0;
+    uint32_t before = 0;
+    if (fast_gameplay && action && mem::IsCommitted(action + 0x0Cu) && X86_MEM8(action + 0x0Cu) == 0 &&
+        (X86_MEM32(kSimTicks) & 1u) != 0) {
+        float world_step = 0.0f;
+        std::memcpy(&world_step, base + kWorldStep, sizeof(world_step));
+        if (world_step > 0.0f && world_step < 1.5f) {
+            mov_ctrl = ActionMovementController(base, action);
+            if (mov_ctrl) before = X86_MEM32(mov_ctrl + 0x08u);
+        }
+    }
+    original(ctx, base);
+    if (mov_ctrl && before > 0 && before <= 0x28u && X86_MEM32(mov_ctrl + 0x08u) == before - 1u)
+        X86_MEM32(mov_ctrl + 0x08u) = before;
+}
+} // namespace
+
+// JumpAction::Update (0xE03A0) and DiveAction::Update (0xE37C0) also decrement
+// the movement controller's jump cooldown [mov_ctrl+0x08] (0..40) by 1 per tick
+// while in State 0 waiting out cooldown. Pace them at 30 Hz to match 0x195400.
+X86_EXTERN_FUNC(__imp__sub_000E03A0);
+X86_FUNC(sub_000E03A0) { RunActionWithPacedJumpCooldown(ctx, base, __imp__sub_000E03A0); }
+
+X86_EXTERN_FUNC(__imp__sub_000E37C0);
+X86_FUNC(sub_000E37C0) { RunActionWithPacedJumpCooldown(ctx, base, __imp__sub_000E37C0); }
+
+// Pre-takeoff hurdle/vault alignment (0xDCC00) pulls the actor toward its jump
+// target by a fixed 0.25 per tick while the 7.5-LuxTick timer counts down by
+// world_step. At 60 FPS that runs twice as many iterations (90% vs 68% pull).
+// Scale the per-tick XZ displacement so total convergence matches 30 FPS.
+X86_EXTERN_FUNC(__imp__sub_000DCC00);
+X86_FUNC(sub_000DCC00) {
+    uint32_t actor = 0;
+    float before_x = 0.0f, before_z = 0.0f;
+    float world_step = 0.0f;
+    if (fast_gameplay && ctx.ecx && mem::IsCommitted(ctx.ecx + 0x1Fu)) {
+        std::memcpy(&world_step, base + kWorldStep, sizeof(world_step));
+        if (world_step > 0.0f && world_step < 2.0f) {
+            const uint32_t owner = X86_MEM32(ctx.ecx + 0x1Cu);
+            if (owner && mem::IsCommitted(owner + 0x1Fu)) {
+                const uint32_t candidate = X86_MEM32(owner + 0x1Cu);
+                if (candidate && mem::IsCommitted(candidate + 0x7Bu)) {
+                    actor = candidate;
+                    before_x = X86_MEMF32(actor + 0x70u);
+                    before_z = X86_MEMF32(actor + 0x78u);
+                }
+            }
+        }
+    }
+    __imp__sub_000DCC00(ctx, base);
+    if (actor) {
+        const float scale = ScalePerTickBlend(0.25f, world_step) / 0.25f;
+        X86_MEMF32(actor + 0x70u) = before_x + (X86_MEMF32(actor + 0x70u) - before_x) * scale;
+        X86_MEMF32(actor + 0x78u) = before_z + (X86_MEMF32(actor + 0x78u) - before_z) * scale;
+    }
+}
+
+// On-foot camera auto-align and yaw smoothing (0x22E90) apply the script
+// SetCameraAutoAlign blend ([0x348BE4], e.g. 0.05 in Sour Candy's rooftop
+// race), the idle auto-align blend ([0x348C64]), and the yaw recenter blend
+// arg ([esp+4]) once per sim tick without scaling by world_step, pulling the
+// camera at 2x strength at 60 FPS.
+X86_EXTERN_FUNC(__imp__sub_00022E90);
+X86_FUNC(sub_00022E90) {
+    if (!fast_gameplay) return __imp__sub_00022E90(ctx, base);
+    float world_step = 0.0f;
+    std::memcpy(&world_step, base + kWorldStep, sizeof(world_step));
+    if (world_step <= 0.0f || world_step >= 2.0f) return __imp__sub_00022E90(ctx, base);
+
+    const float saved_auto = X86_MEMF32(kCamAutoAlignRate);
+    const float saved_idle = X86_MEMF32(kCamIdleAlignRate);
+    X86_MEMF32(kCamAutoAlignRate) = ScalePerTickBlend(saved_auto, world_step);
+    X86_MEMF32(kCamIdleAlignRate) = ScalePerTickBlend(saved_idle, world_step);
+    X86_MEMF32(ctx.esp + 4u) = ScalePerTickBlend(X86_MEMF32(ctx.esp + 4u), world_step);
+    __imp__sub_00022E90(ctx, base);
+    X86_MEMF32(kCamAutoAlignRate) = saved_auto;
+    X86_MEMF32(kCamIdleAlignRate) = saved_idle;
+}
+
+// On-foot camera main tick (0x28C50) decrements its 40-tick obstruction/override
+// hold timer [ecx+0x228] by 1 per sim tick regardless of world_step, expiring
+// in 0.67 s instead of 1.33 s at 60 FPS. Pace decrements at 30 Hz.
+X86_EXTERN_FUNC(__imp__sub_00028C50);
+X86_FUNC(sub_00028C50) {
+    const uint32_t cam = ctx.ecx;
+    int32_t before = 0;
+    bool pace = false;
+    if (fast_gameplay && cam && mem::IsCommitted(cam + 0x22Bu) && (X86_MEM32(kSimTicks) & 1u) != 0) {
+        float world_step = 0.0f;
+        std::memcpy(&world_step, base + kWorldStep, sizeof(world_step));
+        if (world_step > 0.0f && world_step < 1.5f) {
+            before = int32_t(X86_MEM32(cam + 0x228u));
+            pace = before > 0;
+        }
+    }
+    __imp__sub_00028C50(ctx, base);
+    if (pace && int32_t(X86_MEM32(cam + 0x228u)) == before - 1) X86_MEM32(cam + 0x228u) = uint32_t(before);
+}
+
+// On-foot camera distance spring (0x22970) multiplies its desired-distance lerp
+// by both world_step ([0x37F630]) and dt ([ebp+0x08]), double-scaling it to half
+// speed at 60 FPS. Keep world_step at the 30 FPS baseline (2.0) for that one
+// read while dt handles the actual frame-rate scaling.
+X86_EXTERN_FUNC(__imp__sub_00022970);
+X86_FUNC(sub_00022970) {
+    if (!fast_gameplay) return __imp__sub_00022970(ctx, base);
+    float world_step = 0.0f;
+    std::memcpy(&world_step, base + kWorldStep, sizeof(world_step));
+    if (world_step <= 0.0f || world_step >= 2.0f) return __imp__sub_00022970(ctx, base);
+
+    X86_MEMF32(kWorldStep) = 2.0f;
+    __imp__sub_00022970(ctx, base);
+    X86_MEMF32(kWorldStep) = world_step;
+}
+
+// On-foot camera pitch recenter (0x214B0) compares per-tick target displacement
+// against a fixed 0.03125 m threshold before recentering pitch, then overwrites
+// [0x348B60]. At 60 FPS per-tick displacement is half of 30 FPS, requiring 2x
+// speed to trigger pitch recentering. Compare against the position from 2 ticks
+// ago on consecutive 60 Hz ticks so the speed threshold matches 30 FPS.
+X86_EXTERN_FUNC(__imp__sub_000214B0);
+X86_FUNC(sub_000214B0) {
+    static thread_local bool has_prev = false;
+    static thread_local uint32_t prev_tick = 0;
+    static thread_local uint8_t prev2_pos[16] = {};
+    float world_step = 0.0f;
+    std::memcpy(&world_step, base + kWorldStep, sizeof(world_step));
+    const uint32_t sim_tick = X86_MEM32(kSimTicks);
+    if (!fast_gameplay || world_step <= 0.0f || world_step >= 1.5f || (X86_MEM32(kCamPitchResetFlags) & 1u) == 0) {
+        has_prev = false;
+        __imp__sub_000214B0(ctx, base);
+        return;
+    }
+    uint8_t prev1_pos[16];
+    std::memcpy(prev1_pos, base + kCamPitchResetPos, sizeof(prev1_pos));
+    const bool swapped = has_prev && (sim_tick - prev_tick) == 1u;
+    if (swapped) std::memcpy(base + kCamPitchResetPos, prev2_pos, sizeof(prev2_pos));
+    __imp__sub_000214B0(ctx, base);
+    const bool updated =
+        std::memcmp(base + kCamPitchResetPos, swapped ? prev2_pos : prev1_pos, sizeof(prev1_pos)) != 0;
+    if (updated) {
+        std::memcpy(prev2_pos, prev1_pos, sizeof(prev2_pos));
+        prev_tick = sim_tick;
+        has_prev = true;
+    } else {
+        if (swapped) std::memcpy(base + kCamPitchResetPos, prev1_pos, sizeof(prev1_pos));
+        has_prev = false;
+    }
+}
+
+// On-foot camera target transition (0x201C0) advances its ramp progress
+// [0x2E414C] by raw [0x2E4158] (0.01) per tick without scaling by world_step,
+// completing transitions twice as fast at 60 FPS.
+X86_EXTERN_FUNC(__imp__sub_000201C0);
+X86_FUNC(sub_000201C0) {
+    if (!fast_gameplay) return __imp__sub_000201C0(ctx, base);
+    float world_step = 0.0f;
+    std::memcpy(&world_step, base + kWorldStep, sizeof(world_step));
+    if (world_step <= 0.0f || world_step >= 2.0f) return __imp__sub_000201C0(ctx, base);
+
+    const float saved_step = X86_MEMF32(kCamTargetRampStep);
+    X86_MEMF32(kCamTargetRampStep) = saved_step * (world_step * 0.5f);
+    __imp__sub_000201C0(ctx, base);
+    X86_MEMF32(kCamTargetRampStep) = saved_step;
 }
 
 // The main loop's simulation step uses elapsed vblanks in 60 FPS gameplay.
