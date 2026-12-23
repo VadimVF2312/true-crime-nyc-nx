@@ -600,8 +600,6 @@ private:
     std::string VertexSource(const State& s, const Assembled& a, bool prog, bool quad) const;
     GLuint CompileStage(const std::string& hlsl, gl::Stage stage);
     Program BuildProgram(const ProgramJob& job);
-    void CompileLoop();
-    void DrainCompiled();
     const Program* GetProgram(const State& s, const Assembled& a, bool prog, bool quad, const PixelKey& pk,
                               bool may_skip);
     void DeleteTexture(GLuint& id) {
@@ -656,17 +654,9 @@ private:
     GlPerf perf_{};
     uint64_t perf_since_ = 0;
     GlState gs_;
-    // the shader thread: its own context, sharing objects with context_
-    EGLContext worker_ctx_ = EGL_NO_CONTEXT;
-    std::thread worker_;
-    std::mutex job_lock_;
-    std::condition_variable job_cv_, done_cv_;
-    std::deque<ProgramJob> jobs_;
-    std::vector<std::pair<uint64_t, Program>> done_;
-    std::unordered_set<uint64_t> pending_;  // render thread only
-    uint64_t compile_ns_ = 0;               // under job_lock_
-    int worker_state_ = 0;                  // under job_lock_: 1 running, -1 failed
-    bool stop_ = false, async_ = false;
+    // new programs built this frame (GetProgram), against the budget
+    static constexpr uint64_t kCompileBudgetNs = 6'000'000;
+    uint64_t frame_compile_ns_ = 0;
     GLuint white_[3] = {};  // 2D, cube, 3D
     GLuint present_prog_ = 0, frame_tex_ = 0, ramp_tex_ = 0, present_sampler_ = 0;
     GLint present_rect_ = -1, present_gamma_ = -1;
@@ -761,16 +751,6 @@ bool GlBackend::Init(uint32_t width, uint32_t height) {
     std::error_code ec;
     std::filesystem::create_directories(cache_dir_, ec);
 
-    // a second context sharing this one's objects, for the shader thread: a new program is translated, compiled
-    // and linked there while the frames go on
-    worker_ctx_ = eglCreateContext(display_, config, context_, context_attrs);
-    if (worker_ctx_ != EGL_NO_CONTEXT) {
-        worker_ = std::thread([this] { CompileLoop(); });
-        std::unique_lock lock(job_lock_);
-        done_cv_.wait(lock, [&] { return worker_state_ != 0; });
-        async_ = worker_state_ == 1;
-    }
-    LOGR("gl: shaders compile %s", async_ ? "on their own thread" : "on the render thread");
 
     glGenVertexArrays(1, &vao_);
     glBindVertexArray(vao_);
@@ -867,19 +847,6 @@ bool GlBackend::Current() {
 
 void GlBackend::Shutdown() {
     if (display_ == EGL_NO_DISPLAY) return;
-    if (worker_.joinable()) {
-        {
-            std::lock_guard lock(job_lock_);
-            stop_ = true;
-        }
-        job_cv_.notify_all();
-        worker_.join();
-    }
-    async_ = false;
-    if (worker_ctx_ != EGL_NO_CONTEXT) {
-        eglDestroyContext(display_, worker_ctx_);
-        worker_ctx_ = EGL_NO_CONTEXT;
-    }
     if (context_ != EGL_NO_CONTEXT) {
         eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         eglDestroyContext(display_, context_);
@@ -1479,8 +1446,7 @@ std::string GlBackend::VertexSource(const State& s, const Assembled& a, bool pro
     return src;
 }
 
-// Translates (or reads the GLSL cache), compiles and links one program in whichever context is current: the
-// compile thread's, or the render thread's when there is no compile thread. Only one of them ever calls this.
+// Translates (or reads the GLSL cache), compiles and links one program.
 Program GlBackend::BuildProgram(const ProgramJob& job) {
     GLuint vs = 0, ps = 0;
     if (auto it = vs_cache_.find(job.vkey); it != vs_cache_.end()) vs = it->second;
@@ -1547,96 +1513,29 @@ Program GlBackend::BuildProgram(const ProgramJob& job) {
     return p;
 }
 
-void GlBackend::CompileLoop() {
-    if (!eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, worker_ctx_)) {
-        LOGE("gl: the shader thread cannot use its context (%04X): shaders compile on the render thread",
-             eglGetError());
-        std::lock_guard lock(job_lock_);
-        worker_state_ = -1;
-        done_cv_.notify_all();
-        return;
-    }
-    {
-        std::lock_guard lock(job_lock_);
-        worker_state_ = 1;
-    }
-    done_cv_.notify_all();
-    for (;;) {
-        ProgramJob job;
-        {
-            std::unique_lock lock(job_lock_);
-            job_cv_.wait(lock, [&] { return stop_ || !jobs_.empty(); });
-            if (stop_) break;
-            job = std::move(jobs_.front());
-            jobs_.pop_front();
-        }
-        const uint64_t t0 = NowNs();
-        Program p = BuildProgram(job);
-        glFlush();  // the objects reach the render thread's context complete
-        const uint64_t ns = NowNs() - t0;
-        {
-            std::lock_guard lock(job_lock_);
-            done_.emplace_back(job.key, p);
-            compile_ns_ += ns;
-        }
-        done_cv_.notify_all();
-    }
-    eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-}
-
-void GlBackend::DrainCompiled() {
-    std::lock_guard lock(job_lock_);
-    for (auto& [key, p] : done_) {
-        programs_[key] = p;
-        pending_.erase(key);
-    }
-    done_.clear();
-}
-
-// The program for a draw. A missing one goes to the compile thread; a draw into the frame itself is then skipped
-// (a moment of missing geometry instead of a stalled frame), while a draw into another target waits for it, since
-// such a target (a reflection, a shadow map, a texture the title renders once) may never be drawn again.
+// The program for a draw. Mesa compiles on the calling thread, and nouveau cannot take GL from a second thread
+// (its contexts share one command buffer), so a new program is built here, within a time budget per frame: past
+// it, a draw into the frame itself is left out until a later frame builds its program (a moment of missing
+// geometry instead of a long stall), while a draw into another target is built at once, since such a target (a
+// reflection, a shadow map, a texture the title renders once) may never be drawn again.
 const Program* GlBackend::GetProgram(const State& s, const Assembled& a, bool prog, bool quad, const PixelKey& pk,
                                      bool may_skip) {
     const uint64_t vkey = VertexKey(s, a, prog, quad);
     const uint64_t pkey = Hash(&pk, sizeof(pk));
     const uint64_t key = Hash(&pkey, sizeof(pkey), vkey);
-    if (!pending_.empty()) DrainCompiled();
     if (auto it = programs_.find(key); it != programs_.end()) return it->second.id ? &it->second : nullptr;
-    if (!pending_.count(key)) {
-        perf_.links++;
-        ProgramJob job{key, vkey, pkey, VertexSource(s, a, prog, quad), PixelHlsl(pk)};
-        if (!async_) {
-            const uint64_t t0 = NowNs();
-            programs_[key] = BuildProgram(job);
-            perf_.compile_wait_ns += NowNs() - t0;
-            const Program& p = programs_[key];
-            return p.id ? &p : nullptr;
-        }
-        pending_.insert(key);
-        {
-            std::lock_guard lock(job_lock_);
-            jobs_.push_back(std::move(job));
-        }
-        job_cv_.notify_one();
-    }
-    if (may_skip) {
+    if (may_skip && frame_compile_ns_ >= kCompileBudgetNs) {
         perf_.skipped++;
         return nullptr;
     }
+    perf_.links++;
     const uint64_t t0 = NowNs();
-    {
-        std::unique_lock lock(job_lock_);
-        done_cv_.wait(lock, [&] {
-            for (const auto& d : done_)
-                if (d.first == key) return true;
-            return false;
-        });
-    }
-    perf_.compile_wait_ns += NowNs() - t0;
-    DrainCompiled();
-    auto it = programs_.find(key);
-    return it != programs_.end() && it->second.id ? &it->second : nullptr;
+    const ProgramJob job{key, vkey, pkey, VertexSource(s, a, prog, quad), PixelHlsl(pk)};
+    const Program& p = programs_[key] = BuildProgram(job);
+    const uint64_t ns = NowNs() - t0;
+    frame_compile_ns_ += ns;
+    perf_.compile_wait_ns += ns;
+    return p.id ? &p : nullptr;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2249,6 +2148,7 @@ void GlBackend::Present(const Surface& front) {
     const uint64_t t_swap = NowNs();
     eglSwapBuffers(display_, surface_);
     perf_.swap_ns += NowNs() - t_swap;
+    frame_compile_ns_ = 0;
     bound_vc_off_ = bound_dc_off_ = SIZE_MAX;  // the present pass used no constants, but stay safe after a swap
 
     frames_++;
@@ -2267,14 +2167,8 @@ void GlBackend::Present(const Surface& front) {
         LOGI("gl: per frame %.2f readbacks (%.1f ms), %.2f texture loads (%.1f ms), %.2f target uploads",
              perf_.readbacks / n, perf_.readback_ns / 1e6 / n, perf_.textures / n, perf_.texture_ns / 1e6 / n,
              perf_.target_uploads / n);
-        uint64_t compile_ns = 0;
-        {
-            std::lock_guard lock(job_lock_);
-            compile_ns = compile_ns_;
-            compile_ns_ = 0;
-        }
-        LOGI("gl: shaders per frame: %.1f ms on the shader thread, %.1f ms waited for, %.1f draws skipped meanwhile",
-             compile_ns / 1e6 / n, perf_.compile_wait_ns / 1e6 / n, perf_.skipped / n);
+        LOGI("gl: shaders per frame: %.1f ms building, %.1f draws put off to a later frame",
+             perf_.compile_wait_ns / 1e6 / n, perf_.skipped / n);
         LOGI("gl: draw split per frame: textures %.1f ms, targets %.1f, shaders %.1f (%llu new programs), state %.1f, "
              "GL draw calls %.1f; %.0f%% vertex layouts reused",
              perf_.tex_ns / 1e6 / n, perf_.target_ns / 1e6 / n, perf_.shader_ns / 1e6 / n,
