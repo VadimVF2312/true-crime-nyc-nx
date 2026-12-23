@@ -17,6 +17,7 @@
 /assets-pal-eu/
 /assets-pal-de/
 /build-*.log
+/out-*.log
 
 # runtime files
 settings.toml
@@ -54,3 +55,6 @@ __pycache__/
 
 # Archived local investigation evidence
 /archive/
+
+# Switch NRO icon: box art you add yourself (not redistributable)
+/platform/switch/icon.jpg

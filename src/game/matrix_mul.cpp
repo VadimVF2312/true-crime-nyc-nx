@@ -6,7 +6,20 @@
 // grouping, same order of loads and stores, so aliased arguments behave the same), which makes it
 // bit-exact rather than merely close: float addition is not associative, and swapping the grouping would
 // change results.
+#if defined(__aarch64__)
+// AArch64 (Switch): the same lane-wise single-precision mul/add sequence in NEON. Each vmulq/vaddq rounds like
+// mulps/addps, so the result stays bit-exact as long as the compiler does not fuse them (-ffp-contract=off).
+#include <arm_neon.h>
+using __m128 = float32x4_t;
+#define _mm_loadu_ps(p) vld1q_f32(p)
+#define _mm_storeu_ps(p, v) vst1q_f32(p, v)
+#define _mm_mul_ps(a, b) vmulq_f32(a, b)
+#define _mm_add_ps(a, b) vaddq_f32(a, b)
+// only the four broadcasts (0x00, 0x55, 0xAA, 0xFF) are used here
+#define _mm_shuffle_ps(a, b, imm) vdupq_laneq_f32(a, (imm) & 3)
+#else
 #include <immintrin.h>
+#endif
 
 #include "game_addresses.h"
 #include "kernel/kernel.h"

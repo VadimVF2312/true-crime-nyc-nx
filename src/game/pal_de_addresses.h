@@ -329,8 +329,8 @@ constexpr uint32_t TC_ADDR(uint32_t usa) {
 #define __imp__sub_0007D820 __imp__sub_0007D9D0
 #define sub_0007DA50 sub_0007DC00
 #define __imp__sub_0007DA50 __imp__sub_0007DC00
-#define sub_0007DBD0 sub_0007DD80
-#define __imp__sub_0007DBD0 __imp__sub_0007DD80
+#define sub_0007DBD0 tcnyc_region_sub_0007DD80  // sub_0007DD80 is remapped itself: region_aliases.cpp
+#define __imp__sub_0007DBD0 tcnyc_region___imp__sub_0007DD80  // __imp__sub_0007DD80 is remapped itself: region_aliases.cpp
 #define sub_0007DD80 sub_0007DF30
 #define __imp__sub_0007DD80 __imp__sub_0007DF30
 #define sub_000823C0 sub_00082540
@@ -660,8 +660,8 @@ constexpr uint32_t TC_ADDR(uint32_t usa) {
 #define __imp__sub_001D0AC0 __imp__sub_001D0E50
 #define sub_0021CB40 sub_0021CBF0
 #define __imp__sub_0021CB40 __imp__sub_0021CBF0
-#define sub_000B0020 sub_000B0160
-#define __imp__sub_000B0020 __imp__sub_000B0160
+#define sub_000B0020 tcnyc_region_sub_000B0160  // sub_000B0160 is remapped itself: region_aliases.cpp
+#define __imp__sub_000B0020 tcnyc_region___imp__sub_000B0160  // __imp__sub_000B0160 is remapped itself: region_aliases.cpp
 #define sub_000B0060 sub_000B01A0
 #define __imp__sub_000B0060 __imp__sub_000B01A0
 #define sub_000B00A0 sub_000B01E0
@@ -770,3 +770,10 @@ constexpr uint32_t TC_ADDR(uint32_t usa) {
 #define __imp__sub_00245E10 __imp__sub_00245E90
 #define sub_001A2BB0 sub_000145F0
 #define __imp__sub_001A2BB0 __imp__sub_000145F0
+
+// forwarders that keep the targets above from chaining through their own entries (region_aliases.cpp)
+#include "cpu/x86_ops.h"
+X86_EXTERN_FUNC(tcnyc_region_sub_0007DD80);
+X86_EXTERN_FUNC(tcnyc_region___imp__sub_0007DD80);
+X86_EXTERN_FUNC(tcnyc_region_sub_000B0160);
+X86_EXTERN_FUNC(tcnyc_region___imp__sub_000B0160);

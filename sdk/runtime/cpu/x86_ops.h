@@ -13,12 +13,28 @@ typedef uint64_t __attribute__((aligned(1), may_alias)) x86_u64u;
 typedef float __attribute__((aligned(1), may_alias)) x86_f32u;
 typedef double __attribute__((aligned(1), may_alias)) x86_f64u;
 
+#if defined(__aarch64__)
+// AArch64 (Switch): GCC 16 crashes (aarch64_function_arg_alignment) when a value of an under-aligned typedef is passed
+// as a function argument. A packed struct's member is an ordinary uint32_t/double lvalue with the same unaligned,
+// aliasing access, so the guest memory accessors use that instead.
+template <typename T>
+struct __attribute__((packed, may_alias)) X86Unaligned {
+    T v;
+};
+#define X86_MEM8(a) (*(uint8_t*)(base + (uint32_t)(a)))
+#define X86_MEM16(a) (((X86Unaligned<uint16_t>*)(base + (uint32_t)(a)))->v)
+#define X86_MEM32(a) (((X86Unaligned<uint32_t>*)(base + (uint32_t)(a)))->v)
+#define X86_MEM64(a) (((X86Unaligned<uint64_t>*)(base + (uint32_t)(a)))->v)
+#define X86_MEMF32(a) (((X86Unaligned<float>*)(base + (uint32_t)(a)))->v)
+#define X86_MEMF64(a) (((X86Unaligned<double>*)(base + (uint32_t)(a)))->v)
+#else
 #define X86_MEM8(a) (*(uint8_t*)(base + (uint32_t)(a)))
 #define X86_MEM16(a) (*(x86_u16u*)(base + (uint32_t)(a)))
 #define X86_MEM32(a) (*(x86_u32u*)(base + (uint32_t)(a)))
 #define X86_MEM64(a) (*(x86_u64u*)(base + (uint32_t)(a)))
 #define X86_MEMF32(a) (*(x86_f32u*)(base + (uint32_t)(a)))
 #define X86_MEMF64(a) (*(x86_f64u*)(base + (uint32_t)(a)))
+#endif
 #define X86_PTR(T, a) ((T*)(base + (uint32_t)(a)))
 
 // The recompiled code is built on the player's PC into a DLL beside the executable (app/game_code.cpp). The executable

@@ -10,10 +10,23 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#elif defined(__SWITCH__)
+#include <pthread.h>
 #else
 #include <csignal>
 #include <pthread.h>
 #include <sys/resource.h>
+#endif
+
+// Host stack per guest thread. Recompiled code nests host frames as deep as the guest's calls. The PC builds
+// reserve 64 MB (address space only); on the Switch the stack is real heap memory, so it is smaller there.
+#ifdef __SWITCH__
+#ifndef TCNYC_GUEST_HOST_STACK_MB
+#define TCNYC_GUEST_HOST_STACK_MB 8
+#endif
+constexpr size_t kGuestHostStack = size_t(TCNYC_GUEST_HOST_STACK_MB) << 20;
+#else
+constexpr size_t kGuestHostStack = size_t(64) << 20;
 #endif
 
 namespace kernel {
@@ -113,6 +126,8 @@ void NameHostThread(const char* name) {
     using Fn = HRESULT(WINAPI*)(HANDLE, PCWSTR);
     static Fn set = reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetThreadDescription")));
     if (set) set(GetCurrentThread(), w);
+#elif defined(__SWITCH__)
+    (void)name;  // Horizon threads carry no host-visible name
 #else
     pthread_setname_np(pthread_self(), name);
 #endif
@@ -140,10 +155,24 @@ bool Spawn(std::function<void()> fn) {
         return false;
     }
     ::CloseHandle(h);
+#elif defined(__SWITCH__)
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, kGuestHostStack);
+    pthread_t th;
+    const int rc = pthread_create(&th, &attr, [](void* p) -> void* {
+        std::unique_ptr<std::function<void()>> g(static_cast<std::function<void()>*>(p));
+        (*g)();
+        return nullptr;
+    }, f);
+    if (rc != 0) delete f;
+    else pthread_detach(th);
+    pthread_attr_destroy(&attr);
+    if (rc != 0) return false;
 #else
     pthread_attr_t attr;
     pthread_attr_init(&attr);
-    pthread_attr_setstacksize(&attr, 64u << 20);
+    pthread_attr_setstacksize(&attr, kGuestHostStack);
     pthread_t th;
     const int rc = pthread_create(&th, &attr, [](void* p) -> void* {
         // Give each guest thread its own signal stack so a host stack overflow still logs a crash report.
@@ -195,6 +224,8 @@ void SetHostPriority(int guest_priority) {
     ::SetThreadPriority(GetCurrentThread(), p);
     // the title's priority is a contract; Windows' dynamic boost would quietly undo it
     ::SetThreadPriorityBoost(GetCurrentThread(), TRUE);
+#elif defined(__SWITCH__)
+    (void)guest_priority;  // libnx threads keep the default priority; the guest's ordering is advisory here
 #else
     // Nice values only go down without privileges, which is the direction that matters here.
     const int nice = guest_priority >= 20 ? 0 : guest_priority >= 12 ? 2 : guest_priority >= 6 ? 6 : 10;

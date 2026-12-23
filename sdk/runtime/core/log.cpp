@@ -93,7 +93,14 @@ void ClearCrashMirrorIf(std::FILE* expected) {
 }
 
 void Write(Level lv, const char* fmt, ...) {
+#if defined(TCNYC_FORCE_VERBOSE_LOG) && TCNYC_FORCE_VERBOSE_LOG
+    // hardware bring-up builds (Switch): every level, each line on the card at once in case the next one crashes
+    static const bool env_verbose = true;
+    constexpr bool kFlushEach = true;
+#else
     static const bool env_verbose = DevEnv("XBE_VERBOSE") != nullptr;  // release: XBE_VERBOSE keeps every level
+    constexpr bool kFlushEach = false;
+#endif
     if (!kVerbose && !env_verbose && lv < Level::Error) return;
     char msg[4096];
     va_list ap;
@@ -111,7 +118,7 @@ void Write(Level lv, const char* fmt, ...) {
     auto emit = [&](bool have_lock) {
         if (g_file && have_lock) {
             std::fwrite(line, 1, size_t(n), g_file);
-            if (lv >= Level::Warn) std::fflush(g_file);
+            if (kFlushEach || lv >= Level::Warn) std::fflush(g_file);
         }
         if (FILE* mirror = g_crash_mirror) {
             std::fwrite(line, 1, size_t(n), mirror);

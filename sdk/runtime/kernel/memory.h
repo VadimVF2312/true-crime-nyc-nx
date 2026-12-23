@@ -32,6 +32,8 @@ void Decommit(uint32_t va, uint32_t size);
 void DescribeFree(uint32_t va);
 void DumpContigLedger();
 bool IsCommitted(uint32_t va);
+// the page holding va can be read now; on the Switch the kernel is asked (a few microseconds), elsewhere IsCommitted
+bool HostReadable(uint32_t va);
 
 // user virtual space, NTSTATUS results
 uint32_t AllocateVirtual(uint32_t& base, uint32_t& size, uint32_t type, uint32_t protect);

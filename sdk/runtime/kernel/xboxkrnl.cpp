@@ -81,6 +81,7 @@ uint32_t g_launch_data_page_va = 0;
 
 void InitKernelData() {
     g_tick_count_va = DataAddress(156);
+    LOGD("kernel data: first write at %08X", DataAddress(164));
     g_launch_data_page_va = DataAddress(164);
     W32(DataAddress(164), 0);
     uint32_t hw = DataAddress(322);
@@ -101,9 +102,11 @@ void InitKernelData() {
     uint32_t queue = DataAddress(357) + 0x28;
     W32(queue, queue);
     W32(queue + 4, queue);
+    LOGD("kernel data: strings written");
     G<uint8_t>(DataAddress(89)) = 1;
     W32(DataAddress(157), 10000);  // 1 ms in 100 ns units
     // the start of the clock
+    LOGD("kernel data: starting the clock thread");
     std::thread([] {
         auto start = std::chrono::steady_clock::now();
         for (;;) {
@@ -114,6 +117,7 @@ void InitKernelData() {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }).detach();
+    LOGD("kernel data: clock thread started");
 }
 
 // critical sections

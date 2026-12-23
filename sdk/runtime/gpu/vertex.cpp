@@ -5,7 +5,11 @@
 #include "gpu/simple_dirty.h"
 
 #include <algorithm>
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#else
 #include <smmintrin.h>
+#endif
 #include <bit>
 #include <cstdio>
 #include <cstring>
@@ -358,6 +362,18 @@ IndexBounds IndexRange(const uint8_t* ip, uint32_t count) {
     uint16_t lo16 = 0xFFFF;
     uint16_t hi16 = 0;
     uint32_t i = 0;
+#if defined(__aarch64__)
+    if (count >= 8) {
+        uint16x8_t low = vdupq_n_u16(0xFFFF), high = vdupq_n_u16(0);
+        for (; count - i >= 8; i += 8) {
+            const uint16x8_t values = vreinterpretq_u16_u8(vld1q_u8(ip + size_t(i) * 2));
+            low = vminq_u16(low, values);
+            high = vmaxq_u16(high, values);
+        }
+        lo16 = vminvq_u16(low);
+        hi16 = vmaxvq_u16(high);
+    }
+#else
     if (count >= 8) {
         const __m128i ones = _mm_set1_epi16(-1);
         __m128i low = ones;
@@ -370,6 +386,7 @@ IndexBounds IndexRange(const uint8_t* ip, uint32_t count) {
         lo16 = uint16_t(_mm_cvtsi128_si32(_mm_minpos_epu16(low)));
         hi16 = uint16_t(~_mm_cvtsi128_si32(_mm_minpos_epu16(_mm_xor_si128(high, ones))));
     }
+#endif
     for (; i < count; ++i) {
         uint16_t v;
         std::memcpy(&v, ip + size_t(i) * 2, 2);
@@ -519,8 +536,12 @@ void CopyFieldStrided(uint8_t* dst, const uint8_t* src, size_t dst_stride, size_
             std::memcpy(dst, &x, 8);
             std::memcpy(dst + 8, &y, 4);
         } else if constexpr (B == 16) {
+#if defined(__aarch64__)
+            vst1q_u8(dst, vld1q_u8(src));
+#else
             const __m128i x = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src));
             _mm_storeu_si128(reinterpret_cast<__m128i*>(dst), x);
+#endif
         } else {
             std::memcpy(dst, src, B);
         }

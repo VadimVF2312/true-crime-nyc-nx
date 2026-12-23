@@ -187,6 +187,7 @@ struct Voice {
     // ADPCM block cache: the block read last and the one read before it, a frame between two blocks reads both
     int64_t block[2] = {-1, -1};
     uint8_t last = 0;  // decoded[last] holds block[last]
+    uint32_t readable_page = ~0u;  // the guest page last found readable (Readable)
     int16_t decoded[2][65 * 8];
 };
 
@@ -271,6 +272,21 @@ void DecodeBlock(const uint8_t* b, int ch, int16_t* out) {
     }
 }
 
+// The voice's memory may be gone while it plays: a sound bank freed and its memory reused or unmapped before the
+// title stopped the voice (seen on the Switch as a crash in the mixer). Each new page is checked once.
+bool Readable(Voice& v, uint32_t first, uint32_t bytes) {
+    const uint32_t last = first + (bytes ? bytes - 1 : 0);
+    for (uint32_t page = first >> 12; page <= last >> 12; page++) {
+        if (page == v.readable_page) continue;
+        if (!mem::HostReadable(page << 12)) {
+            LOG_FIRST(16, "dsound: voice %08X reads %08X, which is not mapped; silent", v.obj, page << 12);
+            return false;
+        }
+        v.readable_page = page;
+    }
+    return true;
+}
+
 // the decoded ADPCM block at guest address at, decoded once while it stays in the cache
 const int16_t* DecodedBlock(Voice& v, int64_t at) {
     for (uint8_t k = 0; k < 2; k++) {
@@ -279,7 +295,11 @@ const int16_t* DecodedBlock(Voice& v, int64_t at) {
         return v.decoded[k];
     }
     uint8_t k = v.last ^ 1;  // the slot not read last
-    DecodeBlock(static_cast<const uint8_t*>(HostPtr(uint32_t(at))), std::min<int>(v.channels, 8), v.decoded[k]);
+    const int ch = std::min<int>(v.channels, 8);
+    if (Readable(v, uint32_t(at), uint32_t(36 * ch)))
+        DecodeBlock(static_cast<const uint8_t*>(HostPtr(uint32_t(at))), ch, v.decoded[k]);
+    else
+        std::memset(v.decoded[k], 0, sizeof(v.decoded[k]));
     v.block[k] = at;
     v.last = k;
     return v.decoded[k];
@@ -293,6 +313,7 @@ float Sample(Voice& v, uint32_t data, uint32_t f, int c) {
         int64_t at = int64_t(data) + int64_t(f / 64) * 36 * v.channels;
         return DecodedBlock(v, at)[(f % 64) * v.channels + c] / 32768.0f;
     }
+    if (!Readable(v, data + f * v.align, v.align)) return 0.0f;
     if (v.bits == 8) return (p[f * v.align + c] - 128) / 128.0f;
     int16_t s;
     std::memcpy(&s, p + f * v.align + c * 2, 2);
@@ -688,6 +709,7 @@ void MixVoice(Voice& v, float* bins, uint32_t frames) {
     float start_peak = 0.0f;
 #endif
     v.block[v.last ^ 1] = -1;  // the title may have rewritten that block's memory since the last mix
+    v.readable_page = ~0u;     // and may have freed it: each mix checks its pages again
     for (uint32_t i = 0; i < frames; i++) {
         std::optional<Cursor> cursor = v.stream ? StreamFrame(v) : BufferFrame(v);
         if (!cursor) {

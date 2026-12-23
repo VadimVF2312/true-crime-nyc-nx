@@ -117,6 +117,7 @@ bool Boot(std::vector<uint8_t> xbe, const std::string& xbe_name, const std::file
         LOGE("boot: guest stack and TLS are too large");
         return false;
     }
+    LOGI("boot: reserving the image %08X+%X", img.base, img.image_size);
     if (!mem::ReserveImage(img.base, img.image_size)) {
         LOGE("boot: %s: could not reserve the guest image", xbe_name.c_str());
         return false;
@@ -141,9 +142,12 @@ bool Boot(std::vector<uint8_t> xbe, const std::string& xbe_name, const std::file
         std::memcpy(g_base + s.va, img.file.data() + s.raw, std::min(s.rsize, s.vsize));
         W32(sec_hdr + uint32_t(i) * 56 + 0x18, 1);
     }
+    LOGI("boot: sections loaded");
     if (app::kGame.loaded) app::kGame.loaded();
 
+    LOGI("boot: kernel data");
     InitKernelData();
+    LOGI("boot: dispatch table");
     dispatch::Init();
 
     uint32_t missing = 0;
@@ -169,6 +173,7 @@ bool Boot(std::vector<uint8_t> xbe, const std::string& xbe_name, const std::file
     LOGI("boot: kernel imports resolved, %u missing", missing);
 
     MountDefaults(game_dir, data_dir);
+    LOGI("boot: drives mounted");
 
     // a quick reboot into this title left its launch data page behind
     g_launch_file = data_dir / "launch.bin";
@@ -186,6 +191,7 @@ bool Boot(std::vector<uint8_t> xbe, const std::string& xbe_name, const std::file
     std::error_code ec;
     std::filesystem::remove(PersistFile(), ec);
 
+    LOGI("boot: starting the entry thread");
     ThreadRef t = CreateThread(stack, uint32_t(tls), 0, img.entry, 0, false);
     if (!t || !StartThread(t)) {
         LOGE("boot: could not start the entry thread");
@@ -244,6 +250,11 @@ void Relaunch(const char* exe) {
         LOGE("relaunch: cannot start %s.exe (%lu)", exe, GetLastError());
     }
     std::_Exit(0);
+#elif defined(__SWITCH__)
+    // one region per NRO on the Switch: there is no other executable to chain to
+    LOGE("relaunch: %s is a different disc build; install the NRO made for this disc", exe);
+    logx::Flush();
+    std::_Exit(1);
 #else
     char self[4096] = {};
     ssize_t n = readlink("/proc/self/exe", self, sizeof(self) - 1);

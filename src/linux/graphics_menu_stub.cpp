@@ -1,7 +1,7 @@
 // Linux stand-in for the Windows/ImGui Graphics menu (src/common/graphics_options.cpp)
 // for the headless harness, which builds without ImGui. The native SDL3/Vulkan build
 // compiles the real menu instead (see platform/linux/CMakeLists.txt).
-#ifdef __linux__
+#if defined(__linux__) || defined(__SWITCH__)  // the Switch host has no ImGui overlay either
 
 #include <atomic>
 #include <cstdint>

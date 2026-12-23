@@ -10,7 +10,9 @@
 #endif
 #include <windows.h>
 #include "core/dev_env.h"
+#if defined(__SSE4_1__) || defined(_M_X64)
 #include <smmintrin.h>
+#endif
 
 #include <algorithm>
 #include <iterator>
@@ -89,6 +91,9 @@ std::vector<Range> StateRanges() {
 
 // equal bytes, 16 at a time: most of the state is compared on every draw
 bool Same(const uint8_t* a, const uint8_t* b, size_t n) {
+#if !(defined(__SSE4_1__) || defined(_M_X64))
+    return !std::memcmp(a, b, n);  // AArch64: libc's memcmp is already vectorised
+#else
     size_t i = 0;
     __m128i diff = _mm_setzero_si128();
     for (; i + 16 <= n; i += 16)
@@ -96,6 +101,7 @@ bool Same(const uint8_t* a, const uint8_t* b, size_t n) {
                                                 _mm_loadu_si128(reinterpret_cast<const __m128i*>(b + i))));
     if (_mm_movemask_epi8(_mm_cmpeq_epi8(diff, _mm_setzero_si128())) != 0xFFFF) return false;
     return i == n || !std::memcmp(a + i, b + i, n - i);
+#endif
 }
 
 using Clock = std::chrono::steady_clock;

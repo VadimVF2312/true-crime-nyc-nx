@@ -18,6 +18,14 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#elif defined(__SWITCH__)
+// platform/switch/switch_memory.cpp: Horizon has no lazily committed reservations
+namespace switch_mem {
+uint8_t* Reserve(uint64_t size, uint32_t view_a, uint32_t view_b, uint32_t phys_size);
+bool Commit(uint32_t first, uint64_t end, bool (*is_committed)(uint32_t page_va));
+void Decommit(uint32_t first, uint64_t end);
+bool Readable(const void* p);
+}  // namespace switch_mem
 #else
 #include <sys/mman.h>
 #include <unistd.h>
@@ -86,6 +94,8 @@ bool Init() {
         UnmapViewOfFile(b + kWriteCombineBase);
     }
     if (ram) CloseHandle(ram);
+#elif defined(__SWITCH__)
+    g_base = switch_mem::Reserve(size, kContiguousBase, kWriteCombineBase, kPhysicalSize);
 #else
     void* p = mmap(reinterpret_cast<void*>(0x100000000ull), size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     g_base = p == MAP_FAILED ? nullptr : static_cast<uint8_t*>(p);
@@ -127,6 +137,10 @@ bool Commit(uint32_t va, uint32_t size) {
         LOGE("memory: commit %08X+%X failed", first, uint32_t(end - first));
         return false;
     }
+#elif defined(__SWITCH__)
+    // unlike mprotect, mapping is not idempotent: pages already committed keep their contents
+    if (!switch_mem::Commit(first, end, [](uint32_t page_va) { return CommittedAt(page_va >> 12) != 0; }))
+        return false;
 #else
     if (mprotect(g_base + first, size_t(end - first), PROT_READ | PROT_WRITE)) {
         LOGE("memory: commit %08X+%X failed", first, uint32_t(end - first));
@@ -196,6 +210,8 @@ void Decommit(uint32_t va, uint32_t size) {
     RecordFree(va, size);
 #ifdef _WIN32
     if (!VirtualFree(g_base + first, size_t(end - first), MEM_DECOMMIT)) return;
+#elif defined(__SWITCH__)
+    switch_mem::Decommit(first, end);
 #else
     if (mprotect(g_base + first, size_t(end - first), PROT_NONE)) return;
     madvise(g_base + first, size_t(end - first), MADV_DONTNEED);
@@ -207,6 +223,14 @@ void Decommit(uint32_t va, uint32_t size) {
 }
 
 bool IsCommitted(uint32_t va) { return InPhysical(va) || CommittedAt(va >> 12) != 0; }
+
+bool HostReadable(uint32_t va) {
+#if defined(__SWITCH__)
+    return g_base && switch_mem::Readable(g_base + va);
+#else
+    return IsCommitted(va);
+#endif
+}
 
 // first fit allocator over a guest range
 class Ranges {
