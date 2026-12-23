@@ -1380,8 +1380,12 @@ GLuint GlBackend::FeedbackCopy(Target* t, int stage) {
 // shaders
 
 GLuint GlBackend::CompileStage(const std::string& hlsl, gl::Stage stage) {
-    // the GLSL is kept on the SD card by the HLSL's hash: the translation is the slow part on this CPU
-    const uint64_t h = Hash(hlsl.data(), hlsl.size()) ^ (stage == gl::Stage::Vertex ? 0x5653ull : 0x5053ull);
+    // the GLSL is kept on the SD card by the HLSL's hash: the translation is the slow part on this CPU. The
+    // translator's version is part of the key, so GLSL an older build translated (gl_shaders.cpp) is not reused;
+    // raise it whenever the translation changes.
+    constexpr uint64_t kTranslatorVersion = 2;
+    const uint64_t h = Hash(hlsl.data(), hlsl.size(), kTranslatorVersion * 0x9E3779B97F4A7C15ull) ^
+                       (stage == gl::Stage::Vertex ? 0x5653ull : 0x5053ull);
     const std::filesystem::path file = cache_dir_ / (HexKey(h) + (stage == gl::Stage::Vertex ? ".vert" : ".frag"));
     std::string glsl;
     if (std::ifstream in{file, std::ios::binary}) {
